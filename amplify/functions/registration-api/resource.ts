@@ -1,7 +1,7 @@
 import { defineFunction } from '@aws-amplify/backend';
 
 /**
- * Member lookup, LodgeMaster portal-account actions, dues links and event
+ * Member lookup, LodgeMaster portal-account actions and event
  * registration for the registration site (see ../../data/resource.ts).
  *
  * Reads three pre-existing, externally owned DynamoDB tables (granted

@@ -1,149 +1,249 @@
-<h2 class="text-primary mb-4 text-[1.875rem] leading-tight font-medium">
-  {{ candidate() ? 'Choose your Ordeal' : 'Upcoming events' }}
-</h2>
+<div class="flex flex-col gap-8 lg:flex-row lg:items-start">
+  <div class="min-w-0 flex-1" data-testid="dashboard-main">
+    <h2 class="text-primary mb-4 text-[1.875rem] leading-tight font-medium">
+      {{ candidate() ? 'Choose your Ordeal' : 'Upcoming events' }}
+    </h2>
 
-<p class="mb-6">
-  {{ firstName() ? firstName() + ', your' : 'Your' }} dues are current.
-  @if (candidate() && activeOrdeal()) {
-    Candidates can register for only one Ordeal at a time.
-  } @else if (candidate()) {
-    Choose the Ordeal induction you'd like to attend, then register. Registration opens in a new
-    tab.
-  } @else {
-    Here are the upcoming events you can register for online. Registration opens in a new tab.
-  }
-</p>
-
-@if (loading()) {
-  <p class="text-base-content/60" role="status">Loading events…</p>
-} @else if (error(); as message) {
-  <div role="alert" class="alert alert-error alert-soft mb-6">
-    <span>{{ message }}</span>
-  </div>
-} @else if (candidate() && activeOrdeal(); as ordeal) {
-  <!-- Candidates holding an unfinished Ordeal can't pick another until it's over -->
-  <div role="status" class="alert alert-warning alert-soft mb-6" data-testid="active-ordeal">
-    <span>
-      You're already registered for <strong>{{ ordeal.name }}</strong>
-      @if (formatRange(ordeal.startDateTime, ordeal.endDateTime); as dates) {
-        ({{ dates }})
-      }
-      . You can register for another Ordeal after that one is over. Questions? Email
-      <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>.
-    </span>
-  </div>
-} @else if (candidate() ? selectableEvents().length === 0 : events().length === 0) {
-  <div role="status" class="alert alert-info alert-soft mb-6">
-    <span>
-      @if (candidate()) {
-        There are no Ordeal inductions open for registration right now.
+    <p class="mb-6">
+      {{ firstName() ? firstName() + ', here' : 'Here' }} is your dashboard.
+      @if (candidate() && activeOrdeal()) {
+        Candidates can register for only one Ordeal at a time.
+      } @else if (candidate()) {
+        Choose the Ordeal induction you'd like to attend, then register. Registration opens in a new
+        tab.
       } @else {
-        There are no events open for online registration right now.
+        Here are the upcoming events you can register for online. Registration opens in a new tab.
       }
-      Please check back later, or email
-      <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a> with questions.
-    </span>
-  </div>
-} @else if (candidate()) {
-  <!-- Candidates: pick one Ordeal induction, then register -->
-  <fieldset class="mb-4">
-    <legend class="sr-only">Ordeal inductions</legend>
-    <div class="space-y-2">
-      @for (event of selectableEvents(); track event.id) {
-        <label
-          class="border-base-300 bg-base-200 flex cursor-pointer items-start gap-3 rounded-box border p-4"
-          [class.border-primary]="selectedEventId() === event.id"
-        >
-          <input
-            type="radio"
-            name="ordeal"
-            class="radio radio-primary mt-0.5"
-            [value]="event.id"
-            [checked]="selectedEventId() === event.id"
-            (change)="selectEvent(event.id)"
-          />
-          <span>
-            <span class="block font-bold">{{ event.name }}</span>
-            <span class="block">{{ formatDates(event) }}</span>
-            @if (event.location) {
-              <span class="text-base-content/60 block">{{ event.location }}</span>
-            }
-          </span>
-        </label>
-      }
-    </div>
-  </fieldset>
-
-  @if (rowError(); as err) {
-    <p class="text-error mb-2" role="alert">{{ err.message }}</p>
-  }
-  @if (blockedLink(); as blocked) {
-    <p class="mb-2">
-      Your browser blocked the new tab.
-      <a [href]="blocked.link" target="_blank" rel="noopener noreferrer">Open registration</a>.
     </p>
-  }
 
-  <button
-    type="button"
-    class="btn btn-secondary"
-    [disabled]="!selectedEventId() || busyEventId()"
-    (click)="registerSelected()"
+    @if (loading()) {
+      <p class="text-base-content/60" role="status">Loading events…</p>
+    } @else if (error(); as message) {
+      <div role="alert" class="alert alert-error alert-soft mb-6">
+        <span>{{ message }}</span>
+      </div>
+    } @else if (candidate() && activeOrdeal(); as ordeal) {
+      <!-- Candidates holding an unfinished Ordeal can't pick another until it's over -->
+      <div role="status" class="alert alert-warning alert-soft mb-6" data-testid="active-ordeal">
+        <span>
+          You're already registered for <strong>{{ ordeal.name }}</strong>
+          @if (formatRange(ordeal.startDateTime, ordeal.endDateTime); as dates) {
+            ({{ dates }})
+          }
+          . You can register for another Ordeal after that one is over. Questions? Email
+          <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>.
+        </span>
+      </div>
+    } @else if (candidate() ? selectableEvents().length === 0 : events().length === 0) {
+      <div role="status" class="alert alert-info alert-soft mb-6">
+        <span>
+          @if (candidate()) {
+            There are no Ordeal inductions open for registration right now.
+          } @else {
+            There are no events open for online registration right now.
+          }
+          Please check back later, or email
+          <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a> with questions.
+        </span>
+      </div>
+    } @else if (candidate()) {
+      <!-- Candidates: pick one Ordeal induction, then register -->
+      <fieldset class="mb-4">
+        <legend class="sr-only">Ordeal inductions</legend>
+        <div class="space-y-2">
+          @for (event of selectableEvents(); track event.id) {
+            <label
+              class="border-base-300 bg-base-200 flex cursor-pointer items-start gap-3 rounded-box border p-4"
+              [class.border-primary]="selectedEventId() === event.id"
+            >
+              <input
+                type="radio"
+                name="ordeal"
+                class="radio radio-primary mt-0.5"
+                [value]="event.id"
+                [checked]="selectedEventId() === event.id"
+                (change)="selectEvent(event.id)"
+              />
+              <span>
+                <span class="block font-bold">{{ event.name }}</span>
+                <span class="block">{{ formatDates(event) }}</span>
+                @if (event.location) {
+                  <span class="text-base-content/60 block">{{ event.location }}</span>
+                }
+              </span>
+            </label>
+          }
+        </div>
+      </fieldset>
+
+      @if (rowError(); as err) {
+        <p class="text-error mb-2" role="alert">{{ err.message }}</p>
+      }
+      @if (blockedLink(); as blocked) {
+        <p class="mb-2">
+          Your browser blocked the new tab.
+          <a [href]="blocked.link" target="_blank" rel="noopener noreferrer">Open registration</a>.
+        </p>
+      }
+
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [disabled]="!selectedEventId() || busyEventId()"
+        (click)="registerSelected()"
+      >
+        {{ busyEventId() ? 'Opening…' : 'Register' }}
+      </button>
+    } @else {
+      <!-- Everyone else: table with a Register button per event -->
+      <div class="border-base-300 overflow-x-auto rounded-box border">
+        <table class="table">
+          <thead>
+            <tr>
+              <th scope="col">Event</th>
+              <th scope="col">Location</th>
+              <th scope="col">Date</th>
+              <th scope="col"><span class="sr-only">Register</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            @for (event of events(); track event.id) {
+              <tr>
+                <td class="font-bold">{{ event.name }}</td>
+                <td>{{ event.location || '—' }}</td>
+                <td class="whitespace-nowrap">{{ formatDates(event) }}</td>
+                <td class="text-right">
+                  @if (event.alreadyRegistered) {
+                    <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
+                      Already registered
+                    </span>
+                  } @else {
+                    <button
+                      type="button"
+                      class="btn btn-secondary btn-sm"
+                      [disabled]="busyEventId() !== null"
+                      (click)="register(event.id)"
+                    >
+                      {{ busyEventId() === event.id ? 'Opening…' : 'Register' }}
+                    </button>
+                  }
+                  @if (rowError()?.eventId === event.id) {
+                    <p class="text-error mt-1 text-left" role="alert">{{ rowError()?.message }}</p>
+                  }
+                  @if (blockedLink()?.eventId === event.id) {
+                    <p class="mt-1 text-left">
+                      Pop-up blocked.
+                      <a [href]="blockedLink()?.link" target="_blank" rel="noopener noreferrer"
+                        >Open registration</a
+                      >.
+                    </p>
+                  }
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    }
+
+    <p class="mt-8">
+      <a routerLink="/" (click)="startOver()">Look up a different member</a>
+    </p>
+  </div>
+
+  <aside
+    class="border-base-300 bg-base-200 rounded-box w-full border p-4 lg:sticky lg:top-4 lg:w-80 lg:shrink-0"
+    aria-labelledby="portal-heading"
+    data-testid="portal-sidebar"
   >
-    {{ busyEventId() ? 'Opening…' : 'Register' }}
-  </button>
-} @else {
-  <!-- Everyone else: table with a Register button per event -->
-  <div class="border-base-300 overflow-x-auto rounded-box border">
-    <table class="table">
-      <thead>
-        <tr>
-          <th scope="col">Event</th>
-          <th scope="col">Location</th>
-          <th scope="col">Date</th>
-          <th scope="col"><span class="sr-only">Register</span></th>
-        </tr>
-      </thead>
-      <tbody>
-        @for (event of events(); track event.id) {
-          <tr>
-            <td class="font-bold">{{ event.name }}</td>
-            <td>{{ event.location || '—' }}</td>
-            <td class="whitespace-nowrap">{{ formatDates(event) }}</td>
-            <td class="text-right">
-              @if (event.alreadyRegistered) {
-                <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
-                  Already registered
-                </span>
-              } @else {
-                <button
-                  type="button"
-                  class="btn btn-secondary btn-sm"
-                  [disabled]="busyEventId() !== null"
-                  (click)="register(event.id)"
-                >
-                  {{ busyEventId() === event.id ? 'Opening…' : 'Register' }}
-                </button>
-              }
-              @if (rowError()?.eventId === event.id) {
-                <p class="text-error mt-1 text-left" role="alert">{{ rowError()?.message }}</p>
-              }
-              @if (blockedLink()?.eventId === event.id) {
-                <p class="mt-1 text-left">
-                  Pop-up blocked.
-                  <a [href]="blockedLink()?.link" target="_blank" rel="noopener noreferrer"
-                    >Open registration</a
-                  >.
-                </p>
-              }
-            </td>
-          </tr>
+    <h3 id="portal-heading" class="text-primary mb-2 text-lg font-bold">OA Member portal</h3>
+    @switch (action()) {
+      @case ('ACCOUNT_ACTIVE') {
+        <p class="mb-3">You have an active portal account.</p>
+        <a
+          class="btn btn-secondary btn-sm"
+          [href]="portalUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Open the member portal
+        </a>
+      }
+      @case ('CREATE_ACCOUNT') {
+        <p class="mb-3">You don't have a portal account yet. We can email you an invitation.</p>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
+          Create your portal account
+        </button>
+      }
+      @case ('RESEND_INVITE') {
+        <p class="mb-3">An invitation was sent but the account isn't set up yet.</p>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
+          Resend invitation
+        </button>
+      }
+      @case ('UNDER_AGE') {
+        <p>Portal accounts are available to members age 13 and older.</p>
+      }
+      @default {
+        <p>
+          We can't tell the status of your portal account. Please email
+          <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a> for help.
+        </p>
+      }
+    }
+  </aside>
+</div>
+
+@if (inviteOpen()) {
+  <div class="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+    @if (inviteDone()) {
+      <div class="modal-box">
+        <h3 id="invite-title" class="text-primary text-lg font-bold">Check your email</h3>
+        <p class="py-4">
+          We just sent an email to <strong>{{ sentTo() }}</strong>. Please follow the directions in
+          that email to finish setting up your account.
+        </p>
+        <div class="modal-action">
+          <button type="button" class="btn btn-secondary" (click)="closeInvite()">Close</button>
+        </div>
+      </div>
+    } @else {
+      <form class="modal-box" (submit)="$event.preventDefault(); submitInvite()" novalidate>
+        <h3 id="invite-title" class="text-primary text-lg font-bold">
+          {{
+            action() === 'RESEND_INVITE'
+              ? 'Resend your portal invitation'
+              : 'Create your portal account'
+          }}
+        </h3>
+        <p class="py-4">
+          We'll email you instructions to finish setting up your OA Member portal account. Confirm
+          the email address below, or change it.
+        </p>
+        <label for="inviteEmail" class="mb-1 block font-bold">Email address</label>
+        <input
+          id="inviteEmail"
+          type="email"
+          autocomplete="email"
+          class="input w-full"
+          [class.input-error]="emailControl.invalid && emailControl.touched"
+          [formControl]="emailControl"
+        />
+        @if (emailControl.invalid && emailControl.touched) {
+          <p class="text-error mt-1">Please enter a valid email address.</p>
         }
-      </tbody>
-    </table>
+        @if (inviteError(); as err) {
+          <p class="text-error mt-2" role="alert">{{ err }}</p>
+        }
+        <div class="modal-action">
+          <button type="button" class="btn btn-outline btn-secondary" (click)="closeInvite()">
+            Cancel
+          </button>
+          <button type="submit" class="btn btn-secondary" [disabled]="inviteBusy()">
+            {{ inviteBusy() ? 'Sending…' : 'Send email' }}
+          </button>
+        </div>
+      </form>
+    }
   </div>
 }
-
-<p class="mt-8">
-  <a routerLink="/" (click)="startOver()">Look up a different member</a>
-</p>

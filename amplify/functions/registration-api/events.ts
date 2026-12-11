@@ -1,6 +1,5 @@
 /**
- * Which LodgeMaster events an under-13 member with current dues may register
- * for online. Pure functions over lodge104-event_data items (no I/O), so the
+ * Which LodgeMaster events a member may register for online. Pure functions over lodge104-event_data items (no I/O), so the
  * rules are easy to test and read.
  */
 
@@ -18,6 +17,8 @@ export interface EventItem {
   isHiddenFromCalendar?: boolean;
   isCalendarOnly?: boolean;
   isOrdealInduction?: boolean;
+  /** Authoritative Vigil-induction flag from the LodgeMaster event feed. */
+  isVigilInduction?: boolean;
   onlineRegStartDate?: string | null;
   onlineRegEndDate?: string | null;
 }
@@ -87,6 +88,11 @@ function same(a: string | null | undefined, b: string | null | undefined): boole
   return norm(a) !== '' && norm(a) === norm(b);
 }
 
+/** Members at the Vigil level (member_data Level === "Vigil"). */
+export function isVigilMember(member: EventMember): boolean {
+  return same(member.Level, 'Vigil');
+}
+
 /** "Candidate" is a member who has not yet completed their Ordeal. */
 export function isCandidate(member: EventMember): boolean {
   return same(member.Level, 'Candidate');
@@ -98,7 +104,10 @@ export function isCandidate(member: EventMember): boolean {
  *   - not past (it hasn't ended), and not hidden or calendar-only,
  *   - `now` is inside the online registration window (both dates required),
  *   - chapter events only for members of that chapter,
- *   - candidates only see Ordeal inductions.
+ *   - candidates only see Ordeal inductions,
+ *   - Vigil inductions only for Vigil-level members. An event whose
+ *     isVigilInduction is missing or not a boolean is never offered, since its
+ *     classification is unknown.
  */
 export function isEventEligible(
   event: EventItem,
@@ -121,6 +130,9 @@ export function isEventEligible(
 
   if (same(event.type, 'Chapter') && !same(event.chapter, member.Chapter)) return false;
   if (isCandidate(member) && event.isOrdealInduction !== true) return false;
+
+  if (typeof event.isVigilInduction !== 'boolean') return false;
+  if (event.isVigilInduction && !isVigilMember(member)) return false;
 
   return true;
 }

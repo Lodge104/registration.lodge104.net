@@ -25,6 +25,7 @@ const open = (over: Partial<EventItem> = {}): EventItem => ({
   isHiddenFromCalendar: false,
   isCalendarOnly: false,
   isOrdealInduction: false,
+  isVigilInduction: false,
   onlineRegStartDate: '2026-09-02T00:00:00.0000000',
   onlineRegEndDate: '2027-05-20T00:00:00.0000000',
   ...over,
@@ -123,6 +124,34 @@ describe('isEventEligible', () => {
     expect(isEventEligible(open({ isOrdealInduction: true }), candidate, now)).toBe(true);
     // Non-candidates still see Ordeal inductions.
     expect(isEventEligible(open({ isOrdealInduction: true }), member, now)).toBe(true);
+  });
+
+  it('offers Vigil inductions only to Vigil-level members', () => {
+    const vigil = open({ isVigilInduction: true });
+    expect(isEventEligible(vigil, { ...member, Level: 'Vigil' }, now)).toBe(true);
+    expect(isEventEligible(vigil, { ...member, Level: 'vigil ' }, now)).toBe(true);
+    for (const level of ['Ordeal', 'Brotherhood', 'Candidate', 'Non-Member', null, undefined]) {
+      expect(isEventEligible(vigil, { ...member, Level: level }, now)).toBe(false);
+    }
+  });
+
+  it('keeps non-Vigil events open to every level', () => {
+    for (const level of ['Ordeal', 'Brotherhood', 'Vigil']) {
+      expect(isEventEligible(open(), { ...member, Level: level }, now)).toBe(true);
+    }
+  });
+
+  it('never offers an event with a missing or malformed Vigil flag', () => {
+    const vigilMember = { ...member, Level: 'Vigil' };
+    expect(isEventEligible(open({ isVigilInduction: undefined }), vigilMember, now)).toBe(false);
+    expect(
+      isEventEligible(open({ isVigilInduction: 'true' as unknown as boolean }), vigilMember, now),
+    ).toBe(false);
+  });
+
+  it('keeps candidates to Ordeal inductions even for Vigil events', () => {
+    const vigil = open({ isVigilInduction: true, isOrdealInduction: true });
+    expect(isEventEligible(vigil, { ...member, Level: 'Candidate' }, now)).toBe(false);
   });
 
   it('rejects malformed items', () => {

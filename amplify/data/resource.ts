@@ -17,6 +17,7 @@ const schema = a.schema({
     'CREATE_ACCOUNT',
     'RESEND_INVITE',
     'UNDER_AGE',
+    'UNKNOWN_AGE',
     'UNKNOWN',
   ]),
 
@@ -26,17 +27,6 @@ const schema = a.schema({
     firstName: a.string(),
     email: a.string(),
     lookupToken: a.string(),
-    /** Set for under-13 members only. */
-    duesYear: a.integer(),
-    requiredDuesYear: a.integer(),
-    duesCurrent: a.boolean(),
-  }),
-
-  DuesLinkResult: a.customType({
-    success: a.boolean().required(),
-    message: a.string().required(),
-    link: a.string(),
-    bsaId: a.string(),
   }),
 
   InviteResult: a.customType({
@@ -103,15 +93,7 @@ const schema = a.schema({
     .handler(a.handler.function(registrationApi))
     .authorization((allow) => [allow.publicApiKey()]),
 
-  /** LodgeMaster dues-payment link for a looked-up under-13 member whose dues are not current. */
-  requestDuesLink: a
-    .query()
-    .arguments({ lookupToken: a.string().required() })
-    .returns(a.ref('DuesLinkResult'))
-    .handler(a.handler.function(registrationApi))
-    .authorization((allow) => [allow.publicApiKey()]),
-
-  /** Upcoming events an under-13 member with current dues can register for online. */
+  /** Upcoming events a looked-up member can register for online. */
   listEvents: a
     .query()
     .arguments({ lookupToken: a.string().required() })

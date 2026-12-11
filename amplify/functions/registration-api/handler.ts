@@ -6,7 +6,7 @@ import {
   type QueryCommandOutput,
 } from '@aws-sdk/lib-dynamodb';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { DEFAULT_LODGE_TIMEZONE, ageOn, duesStatus } from './lodge-date';
+import { DEFAULT_LODGE_TIMEZONE, ageOn } from './lodge-date';
 import {
   type EligibleEvent,
   type EventItem,
@@ -33,8 +33,10 @@ import { buildRosterIndex, createRosterCache, rosterKey, type RosterItem } from 
  *        "account/add" (No Account) or "account/resendinvite" (Invitation
  *        Sent) endpoint with the session cookies from lodge104-keys.
  *
- *   requestDuesLink(lookupToken)
- *     -> same token check, for under-13 members whose dues are behind.
+ *   listEvents / requestEventRegistrationLink(lookupToken[, eventId])
+ *     -> the event dashboard for any identified member (any age or dues
+ *        status; the external registration adds dues). Candidates see only
+ *        Ordeal inductions; Vigil inductions are limited to Vigil members.
  *
  * Security notes:
  *   - The API is public (API key); abuse is limited by a WAF rate limit and a
@@ -58,18 +60,18 @@ const {
   LODGEMASTER_BASE_URL = 'https://lodgemaster-client.oa-scouting.org',
   MIN_PORTAL_AGE = '13',
   DUES_TIMEZONE = DEFAULT_LODGE_TIMEZONE,
-  DUES_LINK_ORIGIN = 'https://members.oa-scouting.org',
   LOOKUP_TOKEN_SECRET_ARN,
   SIDE_EFFECTS_ENABLED,
   ROSTER_CACHE_TTL_SECONDS = '300',
 } = process.env;
 
 const XSRF_TOKEN_COOKIE = 'XSRF-TOKEN';
+const REGISTRATION_LINK_ORIGIN = 'https://members.oa-scouting.org';
 
 /** Default-deny: only an explicit "true" (set by backend.ts) enables side effects. */
 const sideEffectsEnabled = SIDE_EFFECTS_ENABLED === 'true';
 const SIDE_EFFECTS_DISABLED_MESSAGE =
-  'This environment is read-only, so emails and payment links are disabled here.';
+  'This environment is read-only, so emails and registration links are disabled here.';
 
 const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
 const secrets = new SecretsManagerClient({});
@@ -115,7 +117,7 @@ const PORTAL_ACCOUNT = {
 
 export type LookupStatus = 'FOUND' | 'NOT_FOUND' | 'AMBIGUOUS';
 export type PortalAction =
-  'ACCOUNT_ACTIVE' | 'CREATE_ACCOUNT' | 'RESEND_INVITE' | 'UNDER_AGE' | 'UNKNOWN';
+  'ACCOUNT_ACTIVE' | 'CREATE_ACCOUNT' | 'RESEND_INVITE' | 'UNDER_AGE' | 'UNKNOWN_AGE' | 'UNKNOWN';
 
 export interface LookupResult {
   status: LookupStatus;
@@ -123,20 +125,6 @@ export interface LookupResult {
   firstName: string | null;
   email: string | null;
   lookupToken: string | null;
-  /** Under-13 members only: the member's most recent DuesYear. */
-  duesYear: number | null;
-  /** Under-13 members only: the dues year that counts as current today. */
-  requiredDuesYear: number | null;
-  /** Under-13 members only: whether duesYear >= requiredDuesYear. */
-  duesCurrent: boolean | null;
-}
-
-export interface DuesLinkResult {
-  success: boolean;
-  message: string;
-  link: string | null;
-  /** Returned so the page can be re-filled after the payment tab opens. */
-  bsaId: string | null;
 }
 
 export interface InviteResult {
@@ -195,10 +183,6 @@ interface InviteArgs {
   email: string;
 }
 
-interface DuesLinkArgs {
-  lookupToken: string;
-}
-
 interface EventListArgs {
   lookupToken: string;
 }
@@ -208,16 +192,11 @@ interface EventLinkArgs {
   eventId: string;
 }
 
-type OperationArgs = LookupArgs | InviteArgs | DuesLinkArgs | EventListArgs | EventLinkArgs;
-type OperationResult =
-  LookupResult | InviteResult | DuesLinkResult | EventListResult | EventLinkResult;
+type OperationArgs = LookupArgs | InviteArgs | EventListArgs | EventLinkArgs;
+type OperationResult = LookupResult | InviteResult | EventListResult | EventLinkResult;
 
 type FieldName =
-  | 'lookupMember'
-  | 'sendPortalInvite'
-  | 'requestDuesLink'
-  | 'listEvents'
-  | 'requestEventRegistrationLink';
+  'lookupMember' | 'sendPortalInvite' | 'listEvents' | 'requestEventRegistrationLink';
 
 /**
  * Amplify Data's generated resolver invokes the function with a flat payload
@@ -243,8 +222,6 @@ export const handler = async (event: ResolverEvent<OperationArgs>): Promise<Oper
       return lookupMember(args as LookupArgs);
     case 'sendPortalInvite':
       return sendPortalInvite(args as InviteArgs);
-    case 'requestDuesLink':
-      return requestDuesLink(args as DuesLinkArgs);
     case 'listEvents':
       return listEvents(args as EventListArgs);
     case 'requestEventRegistrationLink':
@@ -268,7 +245,6 @@ export async function lookupMember(args: LookupArgs, now = new Date()): Promise<
   const [bsaPersonId, records] = [...people.entries()][0];
   const member = latestRecord(records);
   const action = portalAction(member, now);
-  const dues = action === 'UNDER_AGE' ? duesStatus(member, now, DUES_TIMEZONE) : null;
 
   return {
     status: 'FOUND',
@@ -276,9 +252,6 @@ export async function lookupMember(args: LookupArgs, now = new Date()): Promise<
     firstName: clean(member.FirstName) || null,
     email: clean(member.EmailPrimaryAddress) || null,
     lookupToken: signLookupToken(bsaPersonId, now, await getTokenKey()),
-    duesYear: dues?.duesYear ?? null,
-    requiredDuesYear: dues?.requiredDuesYear ?? null,
-    duesCurrent: dues?.current ?? null,
   };
 }
 
@@ -376,7 +349,8 @@ function latestRecord(records: MemberRecord[]): MemberRecord {
 
 export function portalAction(member: MemberRecord, now: Date): PortalAction {
   const age = ageOn(member.DateOfBirth, now, DUES_TIMEZONE);
-  if (age === null || age < Number(MIN_PORTAL_AGE)) return 'UNDER_AGE';
+  if (age === null) return 'UNKNOWN_AGE';
+  if (age < Number(MIN_PORTAL_AGE)) return 'UNDER_AGE';
 
   switch (clean(member.PortalAccount)) {
     case PORTAL_ACCOUNT.active:
@@ -391,16 +365,7 @@ export function portalAction(member: MemberRecord, now: Date): PortalAction {
 }
 
 function notFound(status: Exclude<LookupStatus, 'FOUND'>): LookupResult {
-  return {
-    status,
-    action: null,
-    firstName: null,
-    email: null,
-    lookupToken: null,
-    duesYear: null,
-    requiredDuesYear: null,
-    duesCurrent: null,
-  };
+  return { status, action: null, firstName: null, email: null, lookupToken: null };
 }
 
 // ---------------------------------------------------------------------------
@@ -455,65 +420,14 @@ function failure(message: string): InviteResult {
 }
 
 // ---------------------------------------------------------------------------
-// requestDuesLink
-// ---------------------------------------------------------------------------
-
-/**
- * Returns the member's LodgeMaster dues-payment link. Only issued for the
- * exact case the UI offers it (under 13 with dues not current), re-checked
- * server-side, since the link is specific to that member.
- */
-export async function requestDuesLink(
-  args: DuesLinkArgs,
-  now = new Date(),
-): Promise<DuesLinkResult> {
-  const duesFailure = (message: string): DuesLinkResult => ({
-    success: false,
-    message,
-    link: null,
-    bsaId: null,
-  });
-
-  if (!sideEffectsEnabled) return duesFailure(SIDE_EFFECTS_DISABLED_MESSAGE);
-
-  const bsaPersonId = verifyLookupToken(args.lookupToken, now, await getTokenKey());
-  if (bsaPersonId === null) {
-    return duesFailure('Your session has expired. Please look yourself up again.');
-  }
-
-  const records = await queryByBsaId(bsaPersonId);
-  if (records.length === 0) {
-    return duesFailure('We could not find your member record. Please look yourself up again.');
-  }
-  const member = latestRecord(records);
-  if (portalAction(member, now) !== 'UNDER_AGE' || duesStatus(member, now, DUES_TIMEZONE).current) {
-    return duesFailure('Your dues are already up to date.');
-  }
-  if (!member.OalmId) {
-    return duesFailure('Your member record is missing a LodgeMaster ID.');
-  }
-
-  const response = await callLodgeMaster<{ link?: string }>(
-    'GET',
-    `/api/members/dues/${encodeURIComponent(String(member.OalmId))}/memberdueslink`,
-  );
-  const link = response.link ?? '';
-  if (!link.startsWith(`${DUES_LINK_ORIGIN}/`)) {
-    console.error('Unexpected dues link from LodgeMaster', { hasLink: Boolean(link) });
-    throw new Error('LodgeMaster did not return a dues payment link. Please try again later.');
-  }
-
-  return { success: true, message: 'Dues link created', link, bsaId: String(bsaPersonId) };
-}
-
-// ---------------------------------------------------------------------------
 // listEvents / requestEventRegistrationLink
 // ---------------------------------------------------------------------------
 
 /**
- * An under-13 member whose dues are current, re-checked server-side from a
- * signed lookup token. Both event operations are limited to exactly the case
- * the UI offers them, since the registration link is specific to the member.
+ * Any uniquely identified member, re-checked server-side from a signed lookup
+ * token. Age and dues status don't matter here (the external registration adds
+ * dues); event-level rules live in isEventEligible. The registration link is
+ * specific to the member, so both operations reload the member from the token.
  */
 async function eventEligibleMember(
   lookupToken: string,
@@ -527,14 +441,7 @@ async function eventEligibleMember(
   if (records.length === 0) {
     return { message: 'We could not find your member record. Please look yourself up again.' };
   }
-  const member = latestRecord(records);
-  if (portalAction(member, now) !== 'UNDER_AGE') {
-    return { message: 'Event registration here is only for members under 13.' };
-  }
-  if (!duesStatus(member, now, DUES_TIMEZONE).current) {
-    return { message: 'Please pay your dues before registering for events.' };
-  }
-  return { member };
+  return { member: latestRecord(records) };
 }
 
 /**
@@ -586,7 +493,7 @@ async function loadEvents(): Promise<EventItem[]> {
         ProjectionExpression:
           'id, #name, #type, chapter, eventLocation, startDateTime, endDateTime, isModernEvent, ' +
           'isOnlineRegEnabled, isHiddenFromCalendar, isCalendarOnly, isOrdealInduction, ' +
-          'onlineRegStartDate, onlineRegEndDate',
+          'isVigilInduction, onlineRegStartDate, onlineRegEndDate',
         ExpressionAttributeNames: { '#name': 'name', '#type': 'type' },
         ExclusiveStartKey,
       }),
@@ -670,7 +577,7 @@ export async function requestEventRegistrationLink(
       `/event/${encodeURIComponent(eventId)}/registrationlink`,
   );
   const link = response.link ?? '';
-  if (!link.startsWith(`${DUES_LINK_ORIGIN}/`)) {
+  if (!link.startsWith(`${REGISTRATION_LINK_ORIGIN}/`)) {
     console.error('Unexpected event registration link from LodgeMaster', {
       eventId,
       hasLink: Boolean(link),

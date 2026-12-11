@@ -11,11 +11,11 @@ updated to the current Angular CLI. **No authentication** is configured — the 
 ```text
 amplify/                          # Amplify Gen2 backend (TypeScript, CDK under the hood)
 ├── backend.ts                    # defineBackend + IAM, signing secret, WAF rate limit, concurrency cap
-├── data/resource.ts              # AppSync schema: member lookup, invites, dues and event links
+├── data/resource.ts              # AppSync schema: member lookup, invites and event links
 └── functions/
     └── registration-api/         # The Lambda behind every operation
-        ├── handler.ts            # Member lookup, LodgeMaster invite / dues / event-link calls
-        ├── events.ts             # Which events an under-13 member can register for
+        ├── handler.ts            # Member lookup, LodgeMaster invite / event-link calls
+        ├── events.ts             # Which events a member can register for (candidate and Vigil rules)
         ├── lookup-token.ts       # HMAC-signed lookup tokens
         ├── lodge-date.ts         # Age and dues-year rules, in the lodge time zone
         ├── roster.ts             # Cached name + birthdate index
@@ -28,8 +28,8 @@ src/                              # Angular app
     ├── site-config.ts            # Shared constants (contact email)
     ├── member-session.ts         # In-memory lookup token shared between pages
     └── pages/
-        ├── start/                # The registration start page and its popups
-        └── events/               # Upcoming events for under-13 members with current dues
+        ├── start/                # The member lookup page
+        └── events/               # Event dashboard and portal-account sidebar
 amplify.yml                       # Amplify Hosting build spec (backend + frontend)
 ```
 
@@ -63,12 +63,12 @@ The site has no login, so the AppSync API is public (API key). These controls li
 - **No scan per request:** name + birthdate lookups use a small in-memory index that each Lambda
   container rebuilds from one projected scan at most every 5 minutes (`roster.ts`). Lookups by
   member ID are direct key queries.
-- **Signed lookup tokens:** `sendPortalInvite` and `requestDuesLink` need the token returned by a
+- **Signed lookup tokens:** `sendPortalInvite`, `listEvents` and `requestEventRegistrationLink` need the token returned by a
   successful `lookupMember`. Tokens are HMAC-signed with a per-deployment secret (Secrets Manager)
   and expire after 30 minutes, so they can't be forged for an arbitrary member.
 - **Sandboxes are read-only for side effects:** the function reads the live member and
   session-cookie tables, so `npm run sandbox` can look members up, but sending invitations and
-  fetching dues links only work on Amplify Hosting branch deployments
+  fetching registration links only work on Amplify Hosting branch deployments
   (`SIDE_EFFECTS_ENABLED`, set in `amplify/backend.ts`).
 
 The API key is visible to anyone who loads the site; none of the above relies on keeping it secret.

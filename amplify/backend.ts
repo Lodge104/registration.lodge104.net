@@ -29,7 +29,7 @@ const { region, account } = lambdaStack;
 // The function reads the live member/session-cookie tables and can trigger real
 // LodgeMaster emails and payment links. Personal sandboxes (`ampx sandbox`) get
 // the same read access as the developer who runs them, but must never send
-// invitations or fetch dues links with the live LodgeMaster session, so those
+// invitations or fetch registration links with the live LodgeMaster session, so those
 // side effects are enabled for Amplify Hosting *branch* deployments only.
 // ---------------------------------------------------------------------------
 const deploymentType = backend.stack.node.tryGetContext('amplify-backend-type') as

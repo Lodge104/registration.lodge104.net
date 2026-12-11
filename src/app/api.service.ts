@@ -4,7 +4,7 @@ import type { Schema } from '../../amplify/data/resource';
 
 export type LookupStatus = 'FOUND' | 'NOT_FOUND' | 'AMBIGUOUS';
 export type PortalAction =
-  'ACCOUNT_ACTIVE' | 'CREATE_ACCOUNT' | 'RESEND_INVITE' | 'UNDER_AGE' | 'UNKNOWN';
+  'ACCOUNT_ACTIVE' | 'CREATE_ACCOUNT' | 'RESEND_INVITE' | 'UNDER_AGE' | 'UNKNOWN_AGE' | 'UNKNOWN';
 
 export interface MemberLookup {
   status: LookupStatus;
@@ -12,17 +12,6 @@ export interface MemberLookup {
   firstName: string | null;
   email: string | null;
   lookupToken: string | null;
-  /** Set for under-13 members only. */
-  duesYear?: number | null;
-  requiredDuesYear?: number | null;
-  duesCurrent?: boolean | null;
-}
-
-export interface DuesLinkResult {
-  success: boolean;
-  message: string;
-  link: string | null;
-  bsaId: string | null;
 }
 
 export interface InviteResult {
@@ -96,12 +85,6 @@ export class ApiService {
     const { data, errors } = await this.client.mutations.sendPortalInvite({ lookupToken, email });
     if (errors?.length || !data) throw new Error(describe(errors));
     return data as InviteResult;
-  }
-
-  async requestDuesLink(lookupToken: string): Promise<DuesLinkResult> {
-    const { data, errors } = await this.client.queries.requestDuesLink({ lookupToken });
-    if (errors?.length || !data) throw new Error(describe(errors));
-    return data as DuesLinkResult;
   }
 
   async listEvents(lookupToken: string): Promise<EventListResult> {

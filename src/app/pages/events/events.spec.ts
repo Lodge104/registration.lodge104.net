@@ -3,6 +3,7 @@ import { Router, provideRouter } from '@angular/router';
 import {
   ApiService,
   type ActiveOrdeal,
+  type PortalAction,
   type EventListResult,
   type RegistrationEvent,
 } from '../../api.service';
@@ -23,23 +24,33 @@ const LINK = 'https://members.oa-scouting.org/link/member?token=abc';
 describe('Events', () => {
   const listEvents = vi.fn<ApiService['listEvents']>();
   const requestEventRegistrationLink = vi.fn<ApiService['requestEventRegistrationLink']>();
+  const sendPortalInvite = vi.fn<ApiService['sendPortalInvite']>();
 
   beforeEach(async () => {
     listEvents.mockReset();
     requestEventRegistrationLink.mockReset();
+    sendPortalInvite.mockReset();
     await TestBed.configureTestingModule({
       imports: [Events],
       providers: [
         provideRouter([]),
-        { provide: ApiService, useValue: { listEvents, requestEventRegistrationLink } },
+        {
+          provide: ApiService,
+          useValue: { listEvents, requestEventRegistrationLink, sendPortalInvite },
+        },
       ],
     }).compileComponents();
   });
 
-  async function setup(result: EventListResult | null, token: string | null = 'signed-token') {
+  async function setup(
+    result: EventListResult | null,
+    token: string | null = 'signed-token',
+    action: PortalAction | null = 'ACCOUNT_ACTIVE',
+    email: string | null = 'pat@example.com',
+  ) {
     const session = TestBed.inject(MemberSession);
     session.clear();
-    if (token) session.set(token, 'Pat');
+    if (token) session.set(token, 'Pat', action, email);
     if (result) listEvents.mockResolvedValue(result);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
@@ -56,7 +67,14 @@ describe('Events', () => {
       fixture.detectChanges();
     };
     await settle();
-    return { el: fixture.nativeElement as HTMLElement, navigate, openTab, fakeTab, settle };
+    return {
+      el: fixture.nativeElement as HTMLElement,
+      navigate,
+      openTab,
+      fakeTab,
+      settle,
+      fixture,
+    };
   }
 
   const list = (
@@ -252,5 +270,107 @@ describe('Events', () => {
     expect(el.querySelector('[data-testid=active-ordeal]')).toBeNull();
     expect(el.querySelectorAll('tbody tr').length).toBe(2);
     expect(el.querySelectorAll('tbody button').length).toBe(1);
+  });
+
+  describe('portal sidebar', () => {
+    const sidebar = (el: HTMLElement) => el.querySelector('[data-testid=portal-sidebar]')!;
+    const form = (el: HTMLElement) => el.querySelector('.modal form')!;
+
+    it('lets an active account open the member portal', async () => {
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE');
+      const link = sidebar(el).querySelector<HTMLAnchorElement>('a[href]')!;
+      expect(link.href).toBe('https://portal.oa-scouting.org/');
+      expect(sidebar(el).querySelector('button')).toBeNull();
+    });
+
+    it('is placed beside the main content on wide screens and stacks on narrow ones', async () => {
+      const { el } = await setup(list([event()]));
+      expect(sidebar(el).parentElement!.className).toContain('lg:flex-row');
+      expect(sidebar(el).parentElement!.className).toContain('flex-col');
+    });
+
+    it('explains that accounts are unavailable under 13, with no invite', async () => {
+      const { el } = await setup(list([event()]), 'signed-token', 'UNDER_AGE');
+      expect(sidebar(el).textContent).toContain('13 and older');
+      expect(sidebar(el).querySelector('button')).toBeNull();
+    });
+
+    it.each(['UNKNOWN_AGE', 'UNKNOWN', null] as const)(
+      'shows a support state, not an invite, for %s',
+      async (action) => {
+        const { el } = await setup(list([event()]), 'signed-token', action);
+        expect(sidebar(el).textContent).toContain('registration@lodge104.net');
+        expect(sidebar(el).querySelector('button')).toBeNull();
+      },
+    );
+
+    it.each([
+      ['CREATE_ACCOUNT', 'Create your portal account'],
+      ['RESEND_INVITE', 'Resend invitation'],
+    ] as const)(
+      '%s: pre-fills the email, sends the invite, then updates',
+      async (action, label) => {
+        sendPortalInvite.mockResolvedValue({
+          success: true,
+          message: 'Invitation Sent',
+          email: 'pat@example.com',
+          expiresAt: null,
+        });
+        const { el, settle } = await setup(list([event()]), 'signed-token', action);
+        const button = sidebar(el).querySelector('button')!;
+        expect(button.textContent).toContain(label);
+        button.click();
+        await settle();
+
+        expect(el.querySelector<HTMLInputElement>('#inviteEmail')!.value).toBe('pat@example.com');
+        form(el).dispatchEvent(new Event('submit'));
+        await settle();
+
+        expect(sendPortalInvite).toHaveBeenCalledWith('signed-token', 'pat@example.com');
+        expect(el.querySelector('.modal')?.textContent).toContain('follow the directions');
+        expect(TestBed.inject(MemberSession).action()).toBe('RESEND_INVITE');
+        expect(sidebar(el).textContent).toContain('Resend invitation');
+      },
+    );
+
+    it('does not send an invalid email address', async () => {
+      const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT', null);
+      sidebar(el).querySelector('button')!.click();
+      await settle();
+      const input = el.querySelector<HTMLInputElement>('#inviteEmail')!;
+      input.value = 'nope';
+      input.dispatchEvent(new Event('input'));
+      form(el).dispatchEvent(new Event('submit'));
+      await settle();
+      expect(sendPortalInvite).not.toHaveBeenCalled();
+      expect(el.querySelector('.modal')?.textContent).toContain('valid email');
+    });
+
+    it('keeps the modal open and shows the message when the invite fails', async () => {
+      sendPortalInvite.mockResolvedValue({
+        success: false,
+        message: 'Your session has expired. Please look yourself up again.',
+        email: null,
+        expiresAt: null,
+      });
+      const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT');
+      sidebar(el).querySelector('button')!.click();
+      await settle();
+      form(el).dispatchEvent(new Event('submit'));
+      await settle();
+      expect(el.querySelector('.modal')?.textContent).toContain('session has expired');
+      expect(TestBed.inject(MemberSession).action()).toBe('CREATE_ACCOUNT');
+    });
+
+    it('shows a friendly error when the invite request throws', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      sendPortalInvite.mockRejectedValue(new Error('boom'));
+      const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT');
+      sidebar(el).querySelector('button')!.click();
+      await settle();
+      form(el).dispatchEvent(new Event('submit'));
+      await settle();
+      expect(el.querySelector('.modal')?.textContent).toContain('could not send the email');
+    });
   });
 });

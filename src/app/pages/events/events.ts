@@ -1,4 +1,5 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { ApiService, type ActiveOrdeal, type RegistrationEvent } from '../../api.service';
 import { MemberSession } from '../../member-session';
@@ -6,15 +7,18 @@ import { CONTACT_EMAIL } from '../../site-config';
 
 const LODGE_TIMEZONE = 'America/New_York';
 
+export const PORTAL_URL = 'https://portal.oa-scouting.org/';
+
 /**
- * Upcoming events an under-13 member with current dues can register for.
+ * The member dashboard: upcoming events any identified member can register for
+ * (dues are added by the external registration), plus a portal-account sidebar.
  * Candidates only see Ordeal inductions and choose one; everyone else gets a
  * table with a Register button per event. Each button fetches that member's
  * LodgeMaster registration link and opens it in a new tab.
  */
 @Component({
   selector: 'app-events',
-  imports: [RouterLink],
+  imports: [RouterLink, ReactiveFormsModule],
   templateUrl: './events.html',
 })
 export class Events implements OnInit {
@@ -24,6 +28,19 @@ export class Events implements OnInit {
 
   protected readonly contactEmail = CONTACT_EMAIL;
   protected readonly firstName = this.session.firstName;
+  protected readonly action = this.session.action;
+  protected readonly portalUrl = PORTAL_URL;
+
+  // Portal-account invitation modal
+  protected readonly inviteOpen = signal(false);
+  protected readonly inviteDone = signal(false);
+  protected readonly emailControl = new FormControl('', {
+    nonNullable: true,
+    validators: [Validators.required, Validators.email, Validators.maxLength(254)],
+  });
+  protected readonly inviteBusy = signal(false);
+  protected readonly inviteError = signal<string | null>(null);
+  protected readonly sentTo = signal<string | null>(null);
 
   protected readonly loading = signal(true);
   protected readonly error = signal<string | null>(null);
@@ -122,6 +139,49 @@ export class Events implements OnInit {
       });
     } finally {
       this.busyEventId.set(null);
+    }
+  }
+
+  protected openInvite(): void {
+    this.emailControl.setValue(this.session.email() ?? '');
+    this.emailControl.markAsUntouched();
+    this.inviteError.set(null);
+    this.inviteDone.set(false);
+    this.inviteOpen.set(true);
+  }
+
+  protected closeInvite(): void {
+    this.inviteOpen.set(false);
+  }
+
+  protected async submitInvite(): Promise<void> {
+    this.emailControl.markAsTouched();
+    const token = this.session.lookupToken();
+    const action = this.action();
+    if (this.emailControl.invalid || !token || this.inviteBusy()) return;
+    if (action !== 'CREATE_ACCOUNT' && action !== 'RESEND_INVITE') return;
+
+    this.inviteError.set(null);
+    this.inviteBusy.set(true);
+    try {
+      const email = this.emailControl.value.trim();
+      const result = await this.api.sendPortalInvite(token, email);
+      if (result.success) {
+        const sent = result.email ?? email;
+        this.sentTo.set(sent);
+        this.inviteDone.set(true);
+        // The member now has an invitation outstanding.
+        this.session.set(token, this.session.firstName(), 'RESEND_INVITE', sent);
+      } else {
+        this.inviteError.set(result.message);
+      }
+    } catch (err) {
+      console.error('sendPortalInvite failed', err);
+      this.inviteError.set(
+        `We could not send the email right now. Please try again, or email ${CONTACT_EMAIL}.`,
+      );
+    } finally {
+      this.inviteBusy.set(false);
     }
   }
 
