@@ -61,6 +61,9 @@ const {
   DUES_TIMEZONE = DEFAULT_LODGE_TIMEZONE,
   LOOKUP_TOKEN_SECRET_ARN,
   SIDE_EFFECTS_ENABLED,
+  EVENT_ATTENDEES_TABLE_NAME = 'lodge104-event_attendees',
+  EVENT_ATTENDEES_MEMBER_INDEX = 'BsaPersonId-index',
+  REGISTRATION_LOOKUP_TIMEOUT_MS = '6000',
   ROSTER_CACHE_TTL_SECONDS = '300',
 } = process.env;
 
@@ -458,19 +461,60 @@ async function eventEligibleMember(
 }
 
 /**
- * Event ids the member is registered for, read live from LodgeMaster (the
- * lodge104-event_data table is synced too rarely to know about a registration
- * made minutes ago). Fails rather than guessing: treating a lookup failure as
- * "not registered" could offer a duplicate registration or let a candidate
- * pick a second Ordeal.
+ * Event ids the member is registered for. LodgeMaster is asked first because
+ * it is live (lodge104-event_data and the attendees table are synced too
+ * rarely to know about a registration made minutes ago). If that call fails or
+ * times out, fall back to the synced lodge104-event_attendees table so the
+ * dashboard still works, at the cost of possibly missing a very recent
+ * registration. If both fail, the error propagates rather than guessing "not
+ * registered", which could offer a duplicate or a second Ordeal.
  */
 async function loadRegisteredEventIds(member: MemberRecord): Promise<Set<number>> {
-  if (!member.OalmId) throw new Error('Your member record is missing a LodgeMaster ID.');
+  try {
+    return await loadRegisteredEventIdsFromLodgeMaster(member);
+  } catch (err) {
+    console.warn('LodgeMaster registration lookup failed; using the attendees table', {
+      reason: err instanceof Error ? err.message : 'unknown',
+    });
+    return loadRegisteredEventIdsFromTable(member.BsaPersonId);
+  }
+}
+
+async function loadRegisteredEventIdsFromLodgeMaster(member: MemberRecord): Promise<Set<number>> {
+  if (!member.OalmId) throw new Error('Member record has no LodgeMaster ID');
   const registrations = await callLodgeMaster<unknown>(
     'GET',
     `/api/members/${encodeURIComponent(String(member.OalmId))}/events/${REGISTRATION_HISTORY_FROM}`,
+    undefined,
+    Number(REGISTRATION_LOOKUP_TIMEOUT_MS),
   );
+  // LodgeMaster answers with a JSON array; anything else is a bad response,
+  // not "no registrations".
+  if (!Array.isArray(registrations)) throw new Error('Unexpected LodgeMaster response');
   return registeredEventIds(registrations);
+}
+
+/** The synced lodge104-event_attendees table, via its BsaPersonId index (keys only). */
+async function loadRegisteredEventIdsFromTable(bsaPersonId: number): Promise<Set<number>> {
+  const ids = new Set<number>();
+  let ExclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: EVENT_ATTENDEES_TABLE_NAME,
+        IndexName: EVENT_ATTENDEES_MEMBER_INDEX,
+        KeyConditionExpression: 'BsaPersonId = :id',
+        ExpressionAttributeValues: { ':id': bsaPersonId },
+        ProjectionExpression: 'eventId',
+        ExclusiveStartKey,
+      }),
+    );
+    for (const item of page.Items ?? []) {
+      if (typeof item['eventId'] === 'number') ids.add(item['eventId']);
+    }
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return ids;
 }
 
 /** Everything the event operations need about one member, loaded in parallel. */
@@ -646,7 +690,10 @@ async function callLodgeMaster<T>(
   method: 'GET' | 'POST',
   path: string,
   body?: unknown,
+  /** Abort each request after this many ms (default: wait for the Lambda timeout). */
+  timeoutMs?: number,
 ): Promise<T> {
+  const signal = timeoutMs ? () => AbortSignal.timeout(timeoutMs) : () => undefined;
   const cookies = await loadSessionCookies();
 
   // The stored cookies alone are rejected until the SPA's startup call has
@@ -657,6 +704,7 @@ async function callLodgeMaster<T>(
     headers: lodgeMasterHeaders(cookies),
     body: '',
     redirect: 'manual',
+    signal: signal(),
   });
   if (login.status !== 200) {
     console.error('LodgeMaster /api/app/login failed', { status: login.status });
@@ -669,6 +717,7 @@ async function callLodgeMaster<T>(
     headers: lodgeMasterHeaders(cookies),
     body: method === 'GET' ? undefined : JSON.stringify(body ?? {}),
     redirect: 'manual',
+    signal: signal(),
   });
   const text = await response.text();
   if (response.status !== 200) {
