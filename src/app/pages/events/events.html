@@ -103,59 +103,82 @@
         {{ busyEventId() ? 'Opening…' : 'Register' }}
       </button>
     } @else {
-      <!-- Everyone else: table with a Register button per event -->
-      <div class="border-base-300 overflow-x-auto rounded-box border">
-        <table class="table">
-          <thead>
-            <tr>
-              <th scope="col">Event</th>
-              <th scope="col">Location</th>
-              <th scope="col">Date</th>
-              <th scope="col"><span class="sr-only">Register</span></th>
-            </tr>
-          </thead>
-          <tbody>
-            @for (event of events(); track event.id) {
+      <!-- Everyone else: lodge events, then the member's chapter events, each with a Register button -->
+      @if (lodgeEvents().length) {
+        <section class="mb-8" data-testid="lodge-events" aria-labelledby="lodge-events-heading">
+          <h3 id="lodge-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+            Lodge events
+          </h3>
+          <ng-container *ngTemplateOutlet="eventTable; context: { rows: lodgeEvents() }" />
+        </section>
+      }
+      @if (chapterEvents().length) {
+        <section class="mb-8" data-testid="chapter-events" aria-labelledby="chapter-events-heading">
+          <h3 id="chapter-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+            {{ chapterName() ? chapterName() + ' Chapter events' : 'Chapter events' }}
+          </h3>
+          <ng-container *ngTemplateOutlet="eventTable; context: { rows: chapterEvents() }" />
+        </section>
+      }
+      <ng-template #eventTable let-rows="rows">
+        <div class="border-base-300 overflow-x-auto rounded-box border">
+          <table class="table">
+            <thead>
               <tr>
-                <td class="font-bold">{{ event.name }}</td>
-                <td>{{ event.location || '—' }}</td>
-                <td class="whitespace-nowrap">{{ formatDates(event) }}</td>
-                <td class="text-right">
-                  @if (event.alreadyRegistered) {
-                    <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
-                      Already registered
-                    </span>
-                  } @else if (event.registrationOpens; as opens) {
-                    <span class="badge badge-info badge-soft whitespace-nowrap" data-testid="opens">
-                      Opens {{ formatOpens(opens) }}
-                    </span>
-                  } @else {
-                    <button
-                      type="button"
-                      class="btn btn-secondary btn-sm"
-                      [disabled]="busyEventId() !== null"
-                      (click)="register(event.id)"
-                    >
-                      {{ busyEventId() === event.id ? 'Opening…' : 'Register' }}
-                    </button>
-                  }
-                  @if (rowError()?.eventId === event.id) {
-                    <p class="text-error mt-1 text-left" role="alert">{{ rowError()?.message }}</p>
-                  }
-                  @if (blockedLink()?.eventId === event.id) {
-                    <p class="mt-1 text-left">
-                      Pop-up blocked.
-                      <a [href]="blockedLink()?.link" target="_blank" rel="noopener noreferrer"
-                        >Open registration</a
-                      >.
-                    </p>
-                  }
-                </td>
+                <th scope="col">Event</th>
+                <th scope="col">Location</th>
+                <th scope="col">Date</th>
+                <th scope="col"><span class="sr-only">Register</span></th>
               </tr>
-            }
-          </tbody>
-        </table>
-      </div>
+            </thead>
+            <tbody>
+              @for (event of rows; track event.id) {
+                <tr>
+                  <td class="font-bold">{{ event.name }}</td>
+                  <td>{{ event.location || '—' }}</td>
+                  <td class="whitespace-nowrap">{{ formatDates(event) }}</td>
+                  <td class="text-right">
+                    @if (event.alreadyRegistered) {
+                      <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
+                        Already registered
+                      </span>
+                    } @else if (event.registrationOpens; as opens) {
+                      <span
+                        class="badge badge-info badge-soft whitespace-nowrap"
+                        data-testid="opens"
+                      >
+                        Opens {{ formatOpens(opens) }}
+                      </span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm"
+                        [disabled]="busyEventId() !== null"
+                        (click)="register(event.id)"
+                      >
+                        {{ busyEventId() === event.id ? 'Opening…' : 'Register' }}
+                      </button>
+                    }
+                    @if (rowError()?.eventId === event.id) {
+                      <p class="text-error mt-1 text-left" role="alert">
+                        {{ rowError()?.message }}
+                      </p>
+                    }
+                    @if (blockedLink()?.eventId === event.id) {
+                      <p class="mt-1 text-left">
+                        Pop-up blocked.
+                        <a [href]="blockedLink()?.link" target="_blank" rel="noopener noreferrer"
+                          >Open registration</a
+                        >.
+                      </p>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </ng-template>
     }
   </div>
 
@@ -165,7 +188,9 @@
       aria-labelledby="portal-heading"
       data-testid="portal-sidebar"
     >
-      <h3 id="portal-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">OA Member portal</h3>
+      <h3 id="portal-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+        OA Member portal
+      </h3>
       @switch (action()) {
         @case ('ACCOUNT_ACTIVE') {
           <p class="mb-3">You have an active portal account.</p>
@@ -208,7 +233,9 @@
         aria-labelledby="card-heading"
         data-testid="membership-card"
       >
-        <h3 id="card-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">Membership card</h3>
+        <h3 id="card-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          Membership card
+        </h3>
         <p class="mb-3">Your dues are current. Download your digital membership card.</p>
         <a
           class="btn btn-secondary btn-sm"

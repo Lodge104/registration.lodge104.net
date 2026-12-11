@@ -134,6 +134,28 @@ describe('isEventEligible', () => {
     expect(isEventEligible(open({ type: 'Chapter', chapter: null }), member, now)).toBe(false);
   });
 
+  it('never offers chapter events to candidates, even their own chapter', () => {
+    const candidate = { ...member, Level: 'Candidate' };
+    const chapterOrdeal = open({ type: 'Chapter', chapter: 'Netami', isOrdealInduction: true });
+    expect(isEventEligible(chapterOrdeal, member, now)).toBe(true);
+    expect(isEventEligible(chapterOrdeal, candidate, now)).toBe(false);
+    expect(isEventEligible(open({ isOrdealInduction: true, type: 'Lodge' }), candidate, now)).toBe(
+      true,
+    );
+  });
+
+  it('flags chapter events so the page can show them in their own table', () => {
+    const result = eligibleEvents(
+      [open({ id: 1 }), open({ id: 2, type: 'Chapter', chapter: 'Netami' })],
+      member,
+      now,
+    );
+    expect(result.map((e) => [e.id, e.chapterEvent])).toEqual([
+      ['1', false],
+      ['2', true],
+    ]);
+  });
+
   it('does not apply the chapter rule to lodge-wide events', () => {
     expect(isEventEligible(open({ chapter: 'Neusiok' }), member, now)).toBe(true);
   });
@@ -216,6 +238,7 @@ describe('eligibleEvents', () => {
         endDateTime: '2027-08-01T13:00:00.0000000Z',
         alreadyRegistered: false,
         registrationOpens: null,
+        chapterEvent: false,
       },
       {
         id: '3',
@@ -225,6 +248,7 @@ describe('eligibleEvents', () => {
         endDateTime: '2027-08-01T13:00:00.0000000Z',
         alreadyRegistered: false,
         registrationOpens: null,
+        chapterEvent: false,
       },
     ]);
   });

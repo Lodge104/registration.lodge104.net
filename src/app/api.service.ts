@@ -32,6 +32,8 @@ export interface RegistrationEvent {
   alreadyRegistered: boolean;
   /** YYYY-MM-DD online registration opens; set only while not yet open. */
   registrationOpens?: string | null;
+  /** A chapter event (shown in the member's chapter table). */
+  chapterEvent?: boolean | null;
 }
 
 export interface ActiveOrdeal {
@@ -49,6 +51,8 @@ export interface EventListResult {
   events: RegistrationEvent[];
   /** Candidates only: the unfinished Ordeal they're already registered for. */
   activeOrdeal: ActiveOrdeal | null;
+  /** The member's chapter, titling the chapter-events table. */
+  chapterName?: string | null;
 }
 
 export interface EventLinkResult {

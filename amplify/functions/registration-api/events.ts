@@ -43,6 +43,8 @@ export interface EligibleEvent {
    * has not opened yet; null when it is open now.
    */
   registrationOpens: string | null;
+  /** A chapter event (only ever offered to members of that chapter, never candidates). */
+  chapterEvent: boolean;
 }
 
 /**
@@ -93,6 +95,11 @@ function same(a: string | null | undefined, b: string | null | undefined): boole
   return norm(a) !== '' && norm(a) === norm(b);
 }
 
+/** Whether `event` belongs to a single chapter rather than the whole lodge. */
+export function isChapterEvent(event: EventItem): boolean {
+  return same(event.type, 'Chapter');
+}
+
 /** Members at the Vigil level (member_data Level === "Vigil"). */
 export function isVigilMember(member: EventMember): boolean {
   return same(member.Level, 'Vigil');
@@ -112,7 +119,7 @@ export function isCandidate(member: EventMember): boolean {
  *     calendar (isHiddenFromCalendar) are still offered, since the lodge hides
  *     some events from the public calendar but keeps online registration on,
  *   - both registration dates present and `now` not past the closing date,
- *   - chapter events only for members of that chapter,
+ *   - chapter events only for (non-candidate) members of that chapter,
  *   - candidates only see Ordeal inductions,
  *   - Vigil inductions only for Vigil-level members. An event whose
  *     isVigilInduction is missing or not a boolean is never offered, since its
@@ -137,7 +144,11 @@ export function isEventListable(
   if (!regOpens || !regCloses) return false;
   if (now.getTime() > regCloses.getTime()) return false;
 
-  if (same(event.type, 'Chapter') && !same(event.chapter, member.Chapter)) return false;
+  if (isChapterEvent(event)) {
+    // Candidates only see lodge Ordeal inductions, never chapter events.
+    if (isCandidate(member)) return false;
+    if (!same(event.chapter, member.Chapter)) return false;
+  }
   if (isCandidate(member) && event.isOrdealInduction !== true) return false;
 
   if (typeof event.isVigilInduction !== 'boolean') return false;
@@ -175,6 +186,7 @@ export function eligibleEvents(
       startDateTime: e.startDateTime as string,
       endDateTime: e.endDateTime ?? null,
       alreadyRegistered: registeredEventIds.has(e.id as number),
+      chapterEvent: isChapterEvent(e),
       registrationOpens: isEventEligible(e, member, now, timeZone)
         ? null
         : (e.onlineRegStartDate as string).slice(0, 10),

@@ -141,6 +141,8 @@ export interface EventListResult {
   message: string;
   /** True when only Ordeal inductions are offered (the member is a candidate). */
   candidate: boolean;
+  /** The member's chapter, titling the chapter-events table (null when unknown). */
+  chapterName: string | null;
   events: EligibleEvent[];
   /**
    * Candidates only: the unfinished Ordeal they're already registered for.
@@ -521,6 +523,7 @@ export async function listEvents(args: EventListArgs, now = new Date()): Promise
       success: false,
       message: checked.message,
       candidate: false,
+      chapterName: null,
       events: [],
       activeOrdeal: null,
     };
@@ -532,6 +535,7 @@ export async function listEvents(args: EventListArgs, now = new Date()): Promise
     success: true,
     message: events.length ? 'ok' : 'No events are open for registration right now.',
     candidate: isCandidate(member),
+    chapterName: clean(member.Chapter) || null,
     events,
     activeOrdeal: activeOrdeal
       ? {

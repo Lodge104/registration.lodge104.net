@@ -47,6 +47,8 @@ const schema = a.schema({
     alreadyRegistered: a.boolean().required(),
     /** YYYY-MM-DD online registration opens; set only while not yet open. */
     registrationOpens: a.string(),
+    /** A chapter event (shown in the member's chapter table). */
+    chapterEvent: a.boolean(),
   }),
 
   ActiveOrdeal: a.customType({
@@ -64,6 +66,8 @@ const schema = a.schema({
     events: a.ref('RegistrationEvent').array().required(),
     /** Candidates only: the unfinished Ordeal they're already registered for. */
     activeOrdeal: a.ref('ActiveOrdeal'),
+    /** The member's chapter, used to title the chapter-events table. */
+    chapterName: a.string(),
   }),
 
   EventLinkResult: a.customType({

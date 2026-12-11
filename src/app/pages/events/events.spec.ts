@@ -273,6 +273,39 @@ describe('Events', () => {
     expect(el.querySelectorAll('tbody button').length).toBe(1);
   });
 
+  describe('lodge and chapter tables', () => {
+    it('shows lodge events and the chapter events in separate, titled tables', async () => {
+      const { el } = await setup({
+        ...list([
+          event({ id: '1', name: 'NOAC' }),
+          event({ id: '2', name: 'Chapter Dinner', chapterEvent: true }),
+        ]),
+        chapterName: 'Netami',
+      });
+      const lodge = el.querySelector('[data-testid=lodge-events]')!;
+      const chapter = el.querySelector('[data-testid=chapter-events]')!;
+      expect(lodge.querySelector('h3')?.textContent).toContain('Lodge events');
+      expect(lodge.textContent).toContain('NOAC');
+      expect(lodge.textContent).not.toContain('Chapter Dinner');
+      expect(chapter.querySelector('h3')?.textContent).toContain('Netami');
+      expect(chapter.textContent).toContain('Chapter Dinner');
+      expect(chapter.textContent).not.toContain('NOAC');
+    });
+
+    it('omits a table that has no events', async () => {
+      const { el } = await setup(list([event({ id: '1' })]));
+      expect(el.querySelector('[data-testid=chapter-events]')).toBeNull();
+      expect(el.querySelector('[data-testid=lodge-events]')).toBeTruthy();
+    });
+
+    it('shows candidates only the Ordeal list, with no chapter table', async () => {
+      const { el } = await setup(list([event({ id: '1', name: 'Spring Ordeal' })], true));
+      expect(el.querySelector('[data-testid=chapter-events]')).toBeNull();
+      expect(el.querySelector('[data-testid=lodge-events]')).toBeNull();
+      expect(el.textContent).toContain('Spring Ordeal');
+    });
+  });
+
   describe('events not open yet', () => {
     it('lists them with the opening date and no Register button', async () => {
       const { el } = await setup(

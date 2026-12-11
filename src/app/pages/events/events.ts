@@ -1,3 +1,4 @@
+import { NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -19,7 +20,7 @@ export const PORTAL_URL = 'https://portal.oa-scouting.org/';
  */
 @Component({
   selector: 'app-events',
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, NgTemplateOutlet],
   templateUrl: './events.html',
 })
 export class Events implements OnInit {
@@ -49,6 +50,11 @@ export class Events implements OnInit {
   protected readonly error = signal<string | null>(null);
   protected readonly events = signal<RegistrationEvent[]>([]);
   protected readonly candidate = signal(false);
+  protected readonly chapterName = signal<string | null>(null);
+  /** Lodge-wide events (the first table). */
+  protected readonly lodgeEvents = computed(() => this.events().filter((e) => !e.chapterEvent));
+  /** The member's chapter events (the second table). */
+  protected readonly chapterEvents = computed(() => this.events().filter((e) => !!e.chapterEvent));
   /** Candidates: the unfinished Ordeal they already hold (blocks all others). */
   protected readonly activeOrdeal = signal<ActiveOrdeal | null>(null);
   /** Ordeals a candidate may still pick (none while they hold one). */
@@ -86,6 +92,7 @@ export class Events implements OnInit {
       }
       this.events.set(result.events);
       this.candidate.set(result.candidate);
+      this.chapterName.set(result.chapterName ?? null);
       this.activeOrdeal.set(result.candidate ? result.activeOrdeal : null);
       const selectable = this.selectableEvents();
       if (result.candidate && selectable.length === 1) {
