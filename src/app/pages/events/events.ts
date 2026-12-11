@@ -1,6 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { ApiService, type ActiveOrdeal, type RegistrationEvent } from '../../api.service';
 import { MemberSession } from '../../member-session';
 import { CONTACT_EMAIL } from '../../site-config';
@@ -19,7 +19,7 @@ export const PORTAL_URL = 'https://portal.oa-scouting.org/';
  */
 @Component({
   selector: 'app-events',
-  imports: [RouterLink, ReactiveFormsModule],
+  imports: [ReactiveFormsModule],
   templateUrl: './events.html',
 })
 export class Events implements OnInit {
