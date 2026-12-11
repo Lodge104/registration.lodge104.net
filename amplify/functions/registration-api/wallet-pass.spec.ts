@@ -1,0 +1,99 @@
+import { describe, expect, it } from 'vitest';
+import type { MembershipCard } from './membership-card';
+import {
+  buildApplePass,
+  buildGoogleClass,
+  buildGoogleObject,
+  googleObjectId,
+  qrValue,
+} from './wallet-pass';
+
+const card = (over: Partial<MembershipCard> = {}): MembershipCard => ({
+  bsaPersonId: 1234567,
+  lodge: 'Occoneechee Lodge',
+  memberName: 'Pat Scout',
+  honor: 'Vigil Honor',
+  chapter: 'Netami Lekhiket',
+  expires: '2027-12-31',
+  active: true,
+  ...over,
+});
+const apple = {
+  passTypeIdentifier: 'pass.net.lodge104.membership',
+  teamIdentifier: 'ABCDE12345',
+  webServiceURL: 'https://example.test/wallet/apple',
+  authenticationToken: 'a'.repeat(32),
+};
+const google = { issuerId: '3388000000012345678', classSuffix: 'lodge104_membership' };
+
+describe('QR code', () => {
+  it('encodes the Scouting member ID in both wallets', () => {
+    expect(qrValue(card())).toBe('1234567');
+    expect(buildApplePass(card(), apple).barcodes[0]).toMatchObject({
+      format: 'PKBarcodeFormatQR',
+      message: '1234567',
+    });
+    expect(buildGoogleObject(card(), google).barcode).toMatchObject({
+      type: 'QR_CODE',
+      value: '1234567',
+    });
+  });
+});
+
+describe('Apple pass', () => {
+  it('shows name, honor, chapter and expiry, with no signature', () => {
+    const pass = buildApplePass(card(), apple);
+    const labels = [
+      ...pass.generic.primaryFields,
+      ...pass.generic.secondaryFields,
+      ...pass.generic.auxiliaryFields,
+    ].map((f) => [f.key, f.value]);
+    expect(labels).toEqual([
+      ['name', 'Pat Scout'],
+      ['honor', 'Vigil Honor'],
+      ['chapter', 'Netami Lekhiket'],
+      ['expires', '2027-12-31'],
+    ]);
+    expect(JSON.stringify(pass).toLowerCase()).not.toContain('signature');
+  });
+
+  it('uses one serial number per member and the web service for updates', () => {
+    const pass = buildApplePass(card(), apple);
+    expect(pass.serialNumber).toBe('1234567');
+    expect(pass.webServiceURL).toBe(apple.webServiceURL);
+    expect(pass.authenticationToken.length).toBeGreaterThanOrEqual(16);
+  });
+
+  it('voids an expired card instead of removing it', () => {
+    expect(buildApplePass(card(), apple)).not.toHaveProperty('voided');
+    expect(buildApplePass(card({ active: false }), apple)).toHaveProperty('voided', true);
+  });
+
+  it('omits fields that are unknown', () => {
+    const pass = buildApplePass(card({ honor: null, chapter: null, expires: null }), apple);
+    expect(pass.generic.secondaryFields).toEqual([]);
+    expect(pass.generic.auxiliaryFields).toEqual([]);
+    expect(pass).not.toHaveProperty('expirationDate');
+  });
+});
+
+describe('Google pass', () => {
+  it('builds one object per member on the shared class', () => {
+    const object = buildGoogleObject(card(), google);
+    expect(object.id).toBe(googleObjectId(google, card()));
+    expect(object.id).toBe('3388000000012345678.member_1234567');
+    expect(object.classId).toBe(buildGoogleClass(google).id);
+    expect(object.header.defaultValue.value).toBe('Pat Scout');
+  });
+
+  it('marks an expired card EXPIRED, an active one ACTIVE', () => {
+    expect(buildGoogleObject(card(), google).state).toBe('ACTIVE');
+    expect(buildGoogleObject(card({ active: false }), google).state).toBe('EXPIRED');
+  });
+
+  it('lists honor, chapter and expiry, with no signature', () => {
+    const object = buildGoogleObject(card(), google);
+    expect(object.textModulesData.map((t) => t.id)).toEqual(['honor', 'chapter', 'expires']);
+    expect(JSON.stringify(object).toLowerCase()).not.toContain('signature');
+  });
+});

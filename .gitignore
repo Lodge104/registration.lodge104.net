@@ -58,3 +58,8 @@ resend.txt
 dueslink.txt
 registrationlink.txt
 *.har
+
+# Terraform
+.terraform/
+*.tfstate
+*.tfstate.*
