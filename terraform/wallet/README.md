@@ -31,6 +31,8 @@ aws secretsmanager put-secret-value \
 
 Terraform never overwrites a value once you have entered it (`ignore_changes`).
 
-State: this directory uses local state by default. Point it at the lodge's
-existing remote backend (the `lodge104-terraform-locks` table) if you want it
-shared.
+State: stored in the lodge's shared bucket `lodge104-terraform-state` at
+`registration.lodge104.net/wallet/terraform.tfstate`, locked with the
+`lodge104-terraform-locks` DynamoDB table. Terraform never stores the values
+you fill in by hand, only the secrets' names and ARNs (plus the generated
+`apple/auth-token-key` value, so keep read access to the bucket limited).

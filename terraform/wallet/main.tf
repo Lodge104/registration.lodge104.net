@@ -12,6 +12,16 @@
 
 terraform {
   required_version = ">= 1.5"
+
+  # The lodge's shared state bucket (versioned, encrypted, public access
+  # blocked) and lock table; one state file per project, keyed by project name.
+  backend "s3" {
+    bucket         = "lodge104-terraform-state"
+    key            = "registration.lodge104.net/wallet/terraform.tfstate"
+    region         = "us-east-1"
+    dynamodb_table = "lodge104-terraform-locks"
+    encrypt        = true
+  }
   required_providers {
     aws = {
       source  = "hashicorp/aws"
