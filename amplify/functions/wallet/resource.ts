@@ -14,7 +14,6 @@ export const walletService = defineFunction({
   runtime: 22,
   timeoutSeconds: 15,
   memoryMB: 512,
-  resourceGroupName: 'data',
   environment: {
     MEMBER_DATA_TABLE_NAME: 'lodge104-member_data',
   },
@@ -29,7 +28,6 @@ export const walletUpdater = defineFunction({
   runtime: 22,
   timeoutSeconds: 120,
   memoryMB: 512,
-  resourceGroupName: 'data',
   environment: {
     MEMBER_DATA_TABLE_NAME: 'lodge104-member_data',
   },
