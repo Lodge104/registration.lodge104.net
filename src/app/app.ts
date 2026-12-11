@@ -1,5 +1,6 @@
-import { Component } from '@angular/core';
+import { Component, inject } from '@angular/core';
 import { RouterLink, RouterOutlet } from '@angular/router';
+import { MemberSession } from './member-session';
 import { CONTACT_EMAIL } from './site-config';
 
 @Component({
@@ -9,6 +10,7 @@ import { CONTACT_EMAIL } from './site-config';
   templateUrl: './app.html',
 })
 export class App {
+  protected readonly session = inject(MemberSession);
   protected readonly contactEmail = CONTACT_EMAIL;
   protected readonly year = new Date().getFullYear();
   protected readonly version = '1.0.0';

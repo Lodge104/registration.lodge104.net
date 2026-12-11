@@ -192,10 +192,6 @@ export class Events implements OnInit {
     }
   }
 
-  protected startOver(): void {
-    this.session.clear();
-  }
-
   /** "Mon, Jan 4, 2027" for a YYYY-MM-DD registration-opening date. */
   protected formatOpens(date: string): string {
     const d = new Date(`${date}T12:00:00Z`);

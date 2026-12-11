@@ -3,9 +3,34 @@
   <header class="bg-[#232e3a] text-white fixed inset-x-0 top-0 z-50 h-[50px] shadow-sm">
     <nav class="mx-auto flex h-full max-w-[1140px] items-center px-3" aria-label="Main">
       <a routerLink="/" class="flex items-center no-underline">
-        <img src="logo.png" alt="Occoneechee Lodge #104 Online Registration" width="205" height="34"
-          class="h-[34px] w-auto" />
+        <img
+          src="logo.png"
+          alt="Occoneechee Lodge #104 Online Registration"
+          width="205"
+          height="34"
+          class="h-[34px] w-auto"
+        />
       </a>
+      @if (session.lookupToken()) {
+        <a
+          routerLink="/"
+          (click)="session.clear()"
+          class="ml-auto flex items-center gap-2 text-lg text-white no-underline hover:text-white/80"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            class="size-5"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-3.6 0-8 1.8-8 5v2h16v-2c0-3.2-4.4-5-8-5Z"
+            />
+          </svg>
+          <span>Look up a different member</span>
+        </a>
+      }
     </nav>
   </header>
 

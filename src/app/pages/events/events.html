@@ -74,9 +74,9 @@
                   <span class="text-base-content/60 block">{{ event.location }}</span>
                 }
                 @if (event.registrationOpens; as opens) {
-                <span class="badge badge-info badge-soft mt-1" data-testid="opens">
-                  Registration opens {{ formatOpens(opens) }}
-                </span>
+                  <span class="badge badge-info badge-soft mt-1" data-testid="opens">
+                    Registration opens {{ formatOpens(opens) }}
+                  </span>
                 }
               </span>
             </label>
@@ -126,9 +126,9 @@
                       Already registered
                     </span>
                   } @else if (event.registrationOpens; as opens) {
-                  <span class="badge badge-info badge-soft whitespace-nowrap" data-testid="opens">
-                    Opens {{ formatOpens(opens) }}
-                  </span>
+                    <span class="badge badge-info badge-soft whitespace-nowrap" data-testid="opens">
+                      Opens {{ formatOpens(opens) }}
+                    </span>
                   } @else {
                     <button
                       type="button"
@@ -157,10 +157,6 @@
         </table>
       </div>
     }
-
-    <p class="mt-8">
-      <a routerLink="/" (click)="startOver()">Look up a different member</a>
-    </p>
   </div>
 
   <aside
