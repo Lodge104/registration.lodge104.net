@@ -272,6 +272,27 @@ describe('Events', () => {
     expect(el.querySelectorAll('tbody button').length).toBe(1);
   });
 
+  describe('events not open yet', () => {
+    it('lists them with the opening date and no Register button', async () => {
+      const { el } = await setup(
+        list([event({ id: '1', registrationOpens: '2027-01-04' }), event({ id: '2' })]),
+      );
+      const rows = el.querySelectorAll('tbody tr');
+      expect(rows[0].querySelector('[data-testid=opens]')?.textContent).toContain(
+        'Mon, Jan 4, 2027',
+      );
+      expect(rows[0].querySelector('button')).toBeNull();
+      expect(rows[1].querySelector('button')).toBeTruthy();
+    });
+
+    it('shows them to candidates as disabled choices with the date', async () => {
+      const { el } = await setup(list([event({ id: '1', registrationOpens: '2027-01-04' })], true));
+      expect(el.querySelector('[data-testid=opens]')?.textContent).toContain('Jan 4, 2027');
+      expect(el.querySelector<HTMLInputElement>('input[type=radio]')!.disabled).toBe(true);
+      expect(el.querySelector<HTMLButtonElement>('main button, .btn-secondary')).toBeTruthy();
+    });
+  });
+
   describe('portal sidebar', () => {
     const sidebar = (el: HTMLElement) => el.querySelector('[data-testid=portal-sidebar]')!;
     const form = (el: HTMLElement) => el.querySelector('.modal form')!;

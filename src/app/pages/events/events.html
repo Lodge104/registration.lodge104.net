@@ -34,7 +34,7 @@
           <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>.
         </span>
       </div>
-    } @else if (candidate() ? selectableEvents().length === 0 : events().length === 0) {
+    } @else if (candidate() ? listedOrdeals().length === 0 : events().length === 0) {
       <div role="status" class="alert alert-info alert-soft mb-6">
         <span>
           @if (candidate()) {
@@ -51,9 +51,11 @@
       <fieldset class="mb-4">
         <legend class="sr-only">Ordeal inductions</legend>
         <div class="space-y-2">
-          @for (event of selectableEvents(); track event.id) {
+          @for (event of listedOrdeals(); track event.id) {
             <label
-              class="border-base-300 bg-base-200 flex cursor-pointer items-start gap-3 rounded-box border p-4"
+              class="border-base-300 bg-base-200 flex items-start gap-3 rounded-box border p-4"
+              [class.cursor-pointer]="!event.registrationOpens"
+              [class.opacity-70]="event.registrationOpens"
               [class.border-primary]="selectedEventId() === event.id"
             >
               <input
@@ -61,6 +63,7 @@
                 name="ordeal"
                 class="radio radio-primary mt-0.5"
                 [value]="event.id"
+                [disabled]="!!event.registrationOpens"
                 [checked]="selectedEventId() === event.id"
                 (change)="selectEvent(event.id)"
               />
@@ -69,6 +72,11 @@
                 <span class="block">{{ formatDates(event) }}</span>
                 @if (event.location) {
                   <span class="text-base-content/60 block">{{ event.location }}</span>
+                }
+                @if (event.registrationOpens; as opens) {
+                <span class="badge badge-info badge-soft mt-1" data-testid="opens">
+                  Registration opens {{ formatOpens(opens) }}
+                </span>
                 }
               </span>
             </label>
@@ -117,6 +125,10 @@
                     <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
                       Already registered
                     </span>
+                  } @else if (event.registrationOpens; as opens) {
+                  <span class="badge badge-info badge-soft whitespace-nowrap" data-testid="opens">
+                    Opens {{ formatOpens(opens) }}
+                  </span>
                   } @else {
                     <button
                       type="button"

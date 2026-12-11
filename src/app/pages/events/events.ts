@@ -50,6 +50,12 @@ export class Events implements OnInit {
   protected readonly activeOrdeal = signal<ActiveOrdeal | null>(null);
   /** Ordeals a candidate may still pick (none while they hold one). */
   protected readonly selectableEvents = computed(() =>
+    this.activeOrdeal()
+      ? []
+      : this.events().filter((e) => !e.alreadyRegistered && !e.registrationOpens),
+  );
+  /** Ordeals a candidate sees listed (open now, or opening later). */
+  protected readonly listedOrdeals = computed(() =>
     this.activeOrdeal() ? [] : this.events().filter((e) => !e.alreadyRegistered),
   );
 
@@ -112,6 +118,7 @@ export class Events implements OnInit {
     const token = this.session.lookupToken();
     if (!token || this.busyEventId()) return;
     if (this.events().find((e) => e.id === eventId)?.alreadyRegistered) return;
+    if (this.events().find((e) => e.id === eventId)?.registrationOpens) return;
 
     const tab = this.openTab();
     this.rowError.set(null);
@@ -187,6 +194,19 @@ export class Events implements OnInit {
 
   protected startOver(): void {
     this.session.clear();
+  }
+
+  /** "Mon, Jan 4, 2027" for a YYYY-MM-DD registration-opening date. */
+  protected formatOpens(date: string): string {
+    const d = new Date(`${date}T12:00:00Z`);
+    if (Number.isNaN(d.getTime())) return '';
+    return d.toLocaleDateString('en-US', {
+      timeZone: 'UTC',
+      weekday: 'short',
+      month: 'short',
+      day: 'numeric',
+      year: 'numeric',
+    });
   }
 
   /** "Sat, Dec 5, 2026" (one day) or "Sat, Dec 5 – Sun, Dec 6, 2026", in lodge time. */

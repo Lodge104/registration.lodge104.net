@@ -29,6 +29,8 @@ export interface RegistrationEvent {
   endDateTime: string | null;
   /** The member already has a registration for this event. */
   alreadyRegistered: boolean;
+  /** YYYY-MM-DD online registration opens; set only while not yet open. */
+  registrationOpens?: string | null;
 }
 
 export interface ActiveOrdeal {

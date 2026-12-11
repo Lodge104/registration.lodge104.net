@@ -5,6 +5,7 @@ import {
   eligibleEvents,
   isCandidate,
   isEventEligible,
+  isEventListable,
   parseEventTime,
   registrationState,
 } from './events';
@@ -82,6 +83,25 @@ describe('isEventEligible', () => {
       endDateTime: '2026-11-27T13:00:00Z',
     });
     expect(isEventEligible(inProgress, member, now)).toBe(true);
+  });
+
+  it('lists an event that has not opened yet, with its opening date', () => {
+    const soon = open({ onlineRegStartDate: '2026-12-01T00:00:00.0000000' });
+    expect(isEventListable(soon, member, now)).toBe(true);
+    expect(isEventEligible(soon, member, now)).toBe(false);
+    const [listed] = eligibleEvents([soon], member, now);
+    expect(listed.registrationOpens).toBe('2026-12-01');
+    expect(eligibleEvents([open()], member, now)[0].registrationOpens).toBeNull();
+  });
+
+  it('still applies every other rule to not-yet-open events', () => {
+    const soon = { onlineRegStartDate: '2026-12-01T00:00:00.0000000' };
+    expect(eligibleEvents([open({ ...soon, type: 'Chapter', chapter: 'X' })], member, now)).toEqual(
+      [],
+    );
+    expect(eligibleEvents([open({ ...soon, isVigilInduction: true })], member, now)).toEqual([]);
+    expect(eligibleEvents([open({ ...soon, isOnlineRegEnabled: false })], member, now)).toEqual([]);
+    expect(eligibleEvents([open({ ...soon, onlineRegStartDate: null })], member, now)).toEqual([]);
   });
 
   it('requires today to be inside the registration window', () => {
@@ -189,6 +209,7 @@ describe('eligibleEvents', () => {
         startDateTime: '2027-01-10T13:00:00Z',
         endDateTime: '2027-08-01T13:00:00.0000000Z',
         alreadyRegistered: false,
+        registrationOpens: null,
       },
       {
         id: '3',
@@ -197,6 +218,7 @@ describe('eligibleEvents', () => {
         startDateTime: '2027-07-26T13:00:00Z',
         endDateTime: '2027-08-01T13:00:00.0000000Z',
         alreadyRegistered: false,
+        registrationOpens: null,
       },
     ]);
   });

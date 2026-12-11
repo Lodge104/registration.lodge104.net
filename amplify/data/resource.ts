@@ -44,6 +44,8 @@ const schema = a.schema({
     endDateTime: a.string(),
     /** The member already has a registration for this event. */
     alreadyRegistered: a.boolean().required(),
+    /** YYYY-MM-DD online registration opens; set only while not yet open. */
+    registrationOpens: a.string(),
   }),
 
   ActiveOrdeal: a.customType({

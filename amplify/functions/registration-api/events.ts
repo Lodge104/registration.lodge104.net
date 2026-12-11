@@ -38,6 +38,11 @@ export interface EligibleEvent {
   endDateTime: string | null;
   /** The member already has a registration (lodge104-event_attendees) for this event. */
   alreadyRegistered: boolean;
+  /**
+   * Lodge-local date (YYYY-MM-DD) online registration opens, set only while it
+   * has not opened yet; null when it is open now.
+   */
+  registrationOpens: string | null;
 }
 
 /**
@@ -99,17 +104,19 @@ export function isCandidate(member: EventMember): boolean {
 }
 
 /**
- * Whether `event` can be offered for online registration to `member` at `now`:
+ * Whether `event` belongs in `member`'s list at `now`: every rule below, except
+ * that registration may not have opened yet (such events are listed with their
+ * opening date but can't be registered for; see isEventEligible).
  *   - a modern LodgeMaster event with online registration enabled,
  *   - not past (it hasn't ended), and not hidden or calendar-only,
- *   - `now` is inside the online registration window (both dates required),
+ *   - both registration dates present and `now` not past the closing date,
  *   - chapter events only for members of that chapter,
  *   - candidates only see Ordeal inductions,
  *   - Vigil inductions only for Vigil-level members. An event whose
  *     isVigilInduction is missing or not a boolean is never offered, since its
  *     classification is unknown.
  */
-export function isEventEligible(
+export function isEventListable(
   event: EventItem,
   member: EventMember,
   now: Date,
@@ -126,7 +133,7 @@ export function isEventEligible(
   const regOpens = parseEventTime(event.onlineRegStartDate, timeZone);
   const regCloses = parseEventTime(event.onlineRegEndDate, timeZone);
   if (!regOpens || !regCloses) return false;
-  if (now.getTime() < regOpens.getTime() || now.getTime() > regCloses.getTime()) return false;
+  if (now.getTime() > regCloses.getTime()) return false;
 
   if (same(event.type, 'Chapter') && !same(event.chapter, member.Chapter)) return false;
   if (isCandidate(member) && event.isOrdealInduction !== true) return false;
@@ -137,7 +144,19 @@ export function isEventEligible(
   return true;
 }
 
-/** Eligible events, soonest first, trimmed to what the page displays. */
+/** Whether online registration for `event` is open for `member` right now. */
+export function isEventEligible(
+  event: EventItem,
+  member: EventMember,
+  now: Date,
+  timeZone = 'America/New_York',
+): boolean {
+  if (!isEventListable(event, member, now, timeZone)) return false;
+  const regOpens = parseEventTime(event.onlineRegStartDate, timeZone);
+  return !!regOpens && now.getTime() >= regOpens.getTime();
+}
+
+/** Listed events (open or opening later), soonest first, trimmed to what the page displays. */
 export function eligibleEvents(
   events: Iterable<EventItem>,
   member: EventMember,
@@ -146,7 +165,7 @@ export function eligibleEvents(
   registeredEventIds: ReadonlySet<number> = new Set(),
 ): EligibleEvent[] {
   return [...events]
-    .filter((e) => isEventEligible(e, member, now, timeZone))
+    .filter((e) => isEventListable(e, member, now, timeZone))
     .map((e) => ({
       id: String(e.id),
       name: (e.name as string).trim(),
@@ -154,6 +173,9 @@ export function eligibleEvents(
       startDateTime: e.startDateTime as string,
       endDateTime: e.endDateTime ?? null,
       alreadyRegistered: registeredEventIds.has(e.id as number),
+      registrationOpens: isEventEligible(e, member, now, timeZone)
+        ? null
+        : (e.onlineRegStartDate as string).slice(0, 10),
     }))
     .sort((a, b) => a.startDateTime.localeCompare(b.startDateTime));
 }
