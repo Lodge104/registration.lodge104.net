@@ -63,3 +63,17 @@ registrationlink.txt
 .terraform/
 *.tfstate
 *.tfstate.*
+
+# Wallet / signing material (never commit)
+*.pem
+*.cer
+*.csr
+*.p12
+*.pkpass
+/Order of the Arrow - Member Portal.pdf
+edit.txt
+events.txt
+add.txt
+dueslink.txt
+registrationlink.txt
+resend.txt

@@ -76,6 +76,12 @@ const schema = a.schema({
     link: a.string(),
   }),
 
+  WalletLinkResult: a.customType({
+    success: a.boolean().required(),
+    message: a.string().required(),
+    url: a.string(),
+  }),
+
   /** Find a member by BSA ID, or by first + last name and birthdate (YYYY-MM-DD). */
   lookupMember: a
     .query()
@@ -97,6 +103,14 @@ const schema = a.schema({
       email: a.string().required(),
     })
     .returns(a.ref('InviteResult'))
+    .handler(a.handler.function(registrationApi))
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  /** A short-lived link that adds the membership card to Apple or Google Wallet (dues must be current). */
+  requestWalletLink: a
+    .query()
+    .arguments({ lookupToken: a.string().required(), wallet: a.string().required() })
+    .returns(a.ref('WalletLinkResult'))
     .handler(a.handler.function(registrationApi))
     .authorization((allow) => [allow.publicApiKey()]),
 

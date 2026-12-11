@@ -1,4 +1,5 @@
-import { DEFAULT_LODGE_TIMEZONE, duesStatus } from './lodge-date';
+import { createHash } from 'node:crypto';
+import { DEFAULT_LODGE_TIMEZONE, calendarDate } from './lodge-date';
 
 /**
  * What goes on a membership card, derived from lodge104-member_data. Pure
@@ -32,7 +33,7 @@ export interface MembershipCard {
   chapter: string | null;
   /** Last day dues cover, as YYYY-MM-DD (December 31 of the latest DuesYear). */
   expires: string | null;
-  /** Dues cover the current dues year. Expired cards are voided, not deleted. */
+  /** Today (lodge time) is on or before `expires`. Expired cards are voided, not deleted. */
   active: boolean;
 }
 
@@ -66,18 +67,27 @@ export function buildMembershipCard(
   if (!memberName) return null;
 
   const year = Number(latest.DuesYear) || 0;
+  const expires = year > 0 ? `${year}-12-31` : null;
+  const today = calendarDate(now, timeZone);
+  const todayIso = `${today.year}-${String(today.month).padStart(2, '0')}-${String(today.day).padStart(2, '0')}`;
   return {
     bsaPersonId: latest.BsaPersonId,
     lodge: LODGE_NAME,
     memberName,
     honor: honorLabel(latest.Level),
     chapter: (latest.Chapter ?? '').trim() || null,
-    expires: year > 0 ? `${year}-12-31` : null,
-    active: duesStatus(latest, now, timeZone).current,
+    expires,
+    // Valid through the last day dues cover; a renewal (new dues year) extends it.
+    active: expires !== null && todayIso <= expires,
   };
 }
 
 /** Whether a wallet pass needs pushing: any displayed field differs. */
 export function cardChanged(before: MembershipCard | null, after: MembershipCard | null): boolean {
   return JSON.stringify(before) !== JSON.stringify(after);
+}
+
+/** Stable fingerprint of what the card displays, to detect when a pass needs updating. */
+export function cardHash(card: MembershipCard): string {
+  return createHash('sha256').update(JSON.stringify(card)).digest('hex');
 }

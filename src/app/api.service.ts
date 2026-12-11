@@ -61,6 +61,12 @@ export interface EventLinkResult {
   link: string | null;
 }
 
+export interface WalletLinkResult {
+  success: boolean;
+  message: string;
+  url: string | null;
+}
+
 export interface LookupArgs {
   bsaId?: string;
   firstName?: string;
@@ -103,6 +109,15 @@ export class ApiService {
       events: (result.events ?? []).filter(Boolean),
       activeOrdeal: result.activeOrdeal ?? null,
     };
+  }
+
+  async requestWalletLink(
+    lookupToken: string,
+    wallet: 'APPLE' | 'GOOGLE',
+  ): Promise<WalletLinkResult> {
+    const { data, errors } = await this.client.queries.requestWalletLink({ lookupToken, wallet });
+    if (errors?.length || !data) throw new Error(describe(errors));
+    return data as WalletLinkResult;
   }
 
   async requestEventRegistrationLink(

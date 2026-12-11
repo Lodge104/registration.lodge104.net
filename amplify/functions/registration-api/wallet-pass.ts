@@ -33,7 +33,7 @@ export interface ApplePassConfig {
 export function buildApplePass(card: MembershipCard, config: ApplePassConfig) {
   const field = (key: string, label: string, value: string) => ({ key, label, value });
   return {
-    formatVersion: 1,
+    formatVersion: 1 as const,
     passTypeIdentifier: config.passTypeIdentifier,
     teamIdentifier: config.teamIdentifier,
     // One pass per member; re-adding the card replaces it instead of duplicating.
@@ -51,9 +51,9 @@ export function buildApplePass(card: MembershipCard, config: ApplePassConfig) {
     ...(card.expires ? { expirationDate: `${card.expires}T23:59:59-05:00` } : {}),
     barcodes: [
       {
-        format: 'PKBarcodeFormatQR',
+        format: 'PKBarcodeFormatQR' as const,
         message: qrValue(card),
-        messageEncoding: 'iso-8859-1',
+        messageEncoding: 'iso-8859-1' as const,
         altText: qrValue(card),
       },
     ],
@@ -85,31 +85,19 @@ export const googleClassId = (config: GoogleWalletConfig) =>
 export const googleObjectId = (config: GoogleWalletConfig, card: MembershipCard) =>
   `${config.issuerId}.member_${card.bsaPersonId}`;
 
-/** The shared class (the pass "template"). Created once, then reused. */
+/**
+ * The shared class (the pass "template"). Created on first save through the
+ * save-link JWT, so it needs nothing beyond its id.
+ */
 export function buildGoogleClass(config: GoogleWalletConfig) {
-  return {
-    id: googleClassId(config),
-    // Google requires some of these on a class; they apply to every card.
-    classTemplateInfo: {
-      cardTemplateOverride: {
-        cardRowTemplateInfos: [
-          {
-            twoItems: {
-              startItem: {
-                firstValue: { fields: [{ fieldPath: "object.textModulesData['honor']" }] },
-              },
-              endItem: {
-                firstValue: { fields: [{ fieldPath: "object.textModulesData['chapter']" }] },
-              },
-            },
-          },
-        ],
-      },
-    },
-  };
+  return { id: googleClassId(config) };
 }
 
-export function buildGoogleObject(card: MembershipCard, config: GoogleWalletConfig) {
+export function buildGoogleObject(
+  card: MembershipCard,
+  config: GoogleWalletConfig,
+  options: { logoUri?: string } = {},
+) {
   const text = (id: string, header: string, body: string) => ({ id, header, body });
   return {
     id: googleObjectId(config, card),
@@ -120,6 +108,14 @@ export function buildGoogleObject(card: MembershipCard, config: GoogleWalletConf
     header: { defaultValue: { language: 'en-US', value: card.memberName } },
     subheader: { defaultValue: { language: 'en-US', value: 'Membership Card' } },
     hexBackgroundColor: '#e31837',
+    ...(options.logoUri
+      ? {
+          logo: {
+            sourceUri: { uri: options.logoUri },
+            contentDescription: { defaultValue: { language: 'en-US', value: card.lodge } },
+          },
+        }
+      : {}),
     barcode: { type: 'QR_CODE', value: qrValue(card), alternateText: qrValue(card) },
     textModulesData: [
       ...(card.honor ? [text('honor', 'Honor', card.honor)] : []),

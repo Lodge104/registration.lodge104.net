@@ -35,9 +35,17 @@ describe('buildMembershipCard', () => {
     expect(card?.honor).toBe('Vigil Honor');
   });
 
-  it('marks the card inactive once dues no longer cover the current year', () => {
-    expect(buildMembershipCard([record({ DuesYear: 2026 })], dec)?.active).toBe(false);
-    expect(buildMembershipCard([record({ DuesYear: 2026 })], jun)?.active).toBe(true);
+  it('stays active through the last day dues cover, then expires', () => {
+    // Paid for 2026: still valid in the Nov-Dec renewal window, even though 2027 dues are due.
+    expect(buildMembershipCard([record({ DuesYear: 2026 })], dec)?.active).toBe(true);
+    expect(
+      buildMembershipCard([record({ DuesYear: 2026 })], new Date('2026-12-31T23:30:00-05:00'))
+        ?.active,
+    ).toBe(true);
+    expect(
+      buildMembershipCard([record({ DuesYear: 2026 })], new Date('2027-01-01T00:30:00-05:00'))
+        ?.active,
+    ).toBe(false);
     expect(buildMembershipCard([record({ DuesYear: 2025 })], jun)?.active).toBe(false);
   });
 

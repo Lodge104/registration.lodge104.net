@@ -1,0 +1,46 @@
+import { type MembershipCard, cardHash } from '../registration-api/membership-card';
+
+/**
+ * Remembers, per member, a hash of the card we last gave out and when it last
+ * changed. This is what makes updates idempotent: the stream fires for many
+ * member_data changes that don't affect the card, and a push is sent only when
+ * the hash really differs. It also gives Apple's "passes updated since" and
+ * Last-Modified answers a consistent source of truth.
+ */
+
+export interface PassState {
+  /** Hash of the card last issued/pushed to Apple devices. */
+  hash: string;
+  updatedAt: number;
+  /** Hash of the card last written to Google Wallet (absent until it has been). */
+  googleHash?: string;
+}
+
+export interface PassStateStore {
+  load(serialNumber: string): Promise<PassState | null>;
+  /** Records a new card version; resets `googleHash` so Google is brought up to date. */
+  save(serialNumber: string, hash: string, updatedAt: number): Promise<void>;
+  saveGoogleHash(serialNumber: string, hash: string): Promise<void>;
+}
+
+export type SyncOutcome =
+  /** First time this card was issued: remembered, nothing to push. */
+  | { kind: 'created'; updatedAt: number }
+  | { kind: 'unchanged'; updatedAt: number }
+  /** The card differs from what was last issued: devices should be told. */
+  | { kind: 'changed'; updatedAt: number };
+
+export async function syncPassState(
+  card: MembershipCard,
+  store: PassStateStore,
+  now: Date,
+): Promise<SyncOutcome> {
+  const serial = String(card.bsaPersonId);
+  const hash = cardHash(card);
+  const previous = await store.load(serial);
+  if (previous?.hash === hash) return { kind: 'unchanged', updatedAt: previous.updatedAt };
+
+  const updatedAt = Math.floor(now.getTime() / 1000);
+  await store.save(serial, hash, updatedAt);
+  return { kind: previous ? 'changed' : 'created', updatedAt };
+}

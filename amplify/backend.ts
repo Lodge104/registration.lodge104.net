@@ -1,10 +1,17 @@
 import { defineBackend } from '@aws-amplify/backend';
-import { Stack } from 'aws-cdk-lib';
+import { RemovalPolicy, Stack } from 'aws-cdk-lib';
+import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
+import {
+  CfnEventSourceMapping,
+  FunctionUrlAuthType,
+  StartingPosition,
+} from 'aws-cdk-lib/aws-lambda';
 import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { CfnWebACL, CfnWebACLAssociation } from 'aws-cdk-lib/aws-wafv2';
 import { data } from './data/resource';
 import { registrationApi } from './functions/registration-api/resource';
+import { walletService, walletUpdater } from './functions/wallet/resource';
 
 /**
  * Amplify Gen2 backend definition.
@@ -17,6 +24,8 @@ import { registrationApi } from './functions/registration-api/resource';
 const backend = defineBackend({
   data,
   registrationApi,
+  walletService,
+  walletUpdater,
 });
 
 const lambda = backend.registrationApi.resources.lambda;
@@ -128,3 +137,122 @@ new CfnWebACLAssociation(wafStack, 'ApiWebAclAssociation', {
   resourceArn: backend.data.resources.graphqlApi.arn,
   webAclArn: webAcl.attrArn,
 });
+
+// ---------------------------------------------------------------------------
+// Wallet membership cards (Apple Wallet / Google Wallet)
+//
+//   walletService  public Function URL: serves passes, Apple's update protocol
+//   walletUpdater  member_data stream + daily sweep -> push pass updates
+//
+// Credentials live in Secrets Manager (created by terraform/wallet, filled in
+// by hand). The tables it reads are the same externally owned ones as above.
+// ---------------------------------------------------------------------------
+const walletFn = backend.walletService.resources.lambda;
+const updaterFn = backend.walletUpdater.resources.lambda;
+const walletStack = Stack.of(walletFn);
+
+// Devices registered for updates, and the "last card sent" state per member.
+//   pk DEVICE#<id> / sk PASS#<serial>   Apple device registrations
+//   pk PASS#<serial> / sk STATE         card hash + last change time
+const walletTable = new Table(walletStack, 'WalletTable', {
+  partitionKey: { name: 'pk', type: AttributeType.STRING },
+  sortKey: { name: 'sk', type: AttributeType.STRING },
+  billingMode: BillingMode.PAY_PER_REQUEST,
+  pointInTimeRecoverySpecification: { pointInTimeRecoveryEnabled: true },
+  removalPolicy: RemovalPolicy.RETAIN,
+});
+walletTable.addGlobalSecondaryIndex({
+  indexName: 'by-serial',
+  partitionKey: { name: 'serialNumber', type: AttributeType.STRING },
+  sortKey: { name: 'pk', type: AttributeType.STRING },
+});
+
+const walletSecretArn = (name: string) =>
+  `arn:aws:secretsmanager:${region}:${account}:secret:lodge104/registration/wallet/${name}-*`;
+const walletSecrets = [
+  'apple/pass-config',
+  'apple/pass-certificate',
+  'apple/pass-private-key',
+  'apple/wwdr-certificate',
+  'apple/auth-token-key',
+  'google/wallet-config',
+  'google/service-account',
+].map(walletSecretArn);
+
+// Dashboard download links are signed with their own key, so a leaked link
+// can't be turned into anything else.
+const walletLinkKey = new Secret(walletStack, 'WalletLinkKey', {
+  description: 'HMAC key that signs short-lived wallet download links',
+  generateSecretString: { passwordLength: 64, excludePunctuation: true },
+});
+
+for (const fn of [walletFn, updaterFn]) {
+  fn.addToRolePolicy(
+    new PolicyStatement({
+      sid: 'ReadWalletSecrets',
+      actions: ['secretsmanager:GetSecretValue'],
+      resources: walletSecrets,
+    }),
+  );
+  fn.addToRolePolicy(
+    new PolicyStatement({
+      sid: 'ReadMemberDataForCards',
+      actions: ['dynamodb:Query'],
+      resources: [tableArn('lodge104-member_data')],
+    }),
+  );
+  walletTable.grantReadWriteData(fn);
+}
+walletLinkKey.grantRead(walletFn);
+
+const walletEnv = { WALLET_TABLE_NAME: walletTable.tableName };
+backend.walletService.addEnvironment('WALLET_TABLE_NAME', walletEnv.WALLET_TABLE_NAME);
+backend.walletUpdater.addEnvironment('WALLET_TABLE_NAME', walletEnv.WALLET_TABLE_NAME);
+backend.walletService.addEnvironment('WALLET_LINK_SECRET_ARN', walletLinkKey.secretArn);
+
+// Public HTTPS endpoint. Apple devices call it directly, so it can't sit behind
+// the site's API key; every route authenticates itself (signed link or pass token).
+const walletUrl = walletFn.addFunctionUrl({ authType: FunctionUrlAuthType.NONE });
+walletFn.node.addDependency(walletTable);
+backend.walletService.addEnvironment('SITE_ORIGINS', 'https://registration.lodge104.net');
+
+// Abuse cap, like the main API: excess requests are throttled, not queued.
+backend.walletService.resources.cfnResources.cfnFunction.reservedConcurrentExecutions = 10;
+
+// A change to a member's record (e.g. dues paid) flows straight to their passes.
+// Streams are read-only here; the table belongs to the member-data stack.
+const memberStreamArn = `arn:aws:dynamodb:${region}:${account}:table/lodge104-member_data/stream/2024-08-05T13:38:10.030`;
+updaterFn.addToRolePolicy(
+  new PolicyStatement({
+    sid: 'ReadMemberDataStream',
+    actions: [
+      'dynamodb:DescribeStream',
+      'dynamodb:GetRecords',
+      'dynamodb:GetShardIterator',
+      'dynamodb:ListStreams',
+    ],
+    resources: [memberStreamArn],
+  }),
+);
+// The member-data stack owns the table and its stream, so the mapping is created
+// by hand with the stream ARN (not a Table construct) and filtered to what matters.
+// Branch deployments only, like the other side effects: a personal sandbox must not
+// listen to the live member stream.
+if (sideEffectsEnabled) {
+  new CfnEventSourceMapping(walletStack, 'MemberDataStreamToWalletUpdater', {
+    functionName: updaterFn.functionName,
+    eventSourceArn: memberStreamArn,
+    startingPosition: StartingPosition.LATEST,
+    batchSize: 25,
+    maximumBatchingWindowInSeconds: 30,
+    maximumRetryAttempts: 2,
+    bisectBatchOnFunctionError: true,
+    // Only inserts/updates (deletes can't change a card), keeping cost and noise low.
+    filterCriteria: { filters: [{ pattern: JSON.stringify({ eventName: ['INSERT', 'MODIFY'] }) }] },
+  });
+}
+
+// The URL is passed to the API function so it can build download links.
+backend.registrationApi.addEnvironment('WALLET_SERVICE_URL', walletUrl.url);
+backend.registrationApi.addEnvironment('WALLET_LINK_SECRET_ARN', walletLinkKey.secretArn);
+walletLinkKey.grantRead(lambda);

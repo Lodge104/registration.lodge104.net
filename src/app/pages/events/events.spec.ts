@@ -25,18 +25,25 @@ describe('Events', () => {
   const listEvents = vi.fn<ApiService['listEvents']>();
   const requestEventRegistrationLink = vi.fn<ApiService['requestEventRegistrationLink']>();
   const sendPortalInvite = vi.fn<ApiService['sendPortalInvite']>();
+  const requestWalletLink = vi.fn<ApiService['requestWalletLink']>();
 
   beforeEach(async () => {
     listEvents.mockReset();
     requestEventRegistrationLink.mockReset();
     sendPortalInvite.mockReset();
+    requestWalletLink.mockReset();
     await TestBed.configureTestingModule({
       imports: [Events],
       providers: [
         provideRouter([]),
         {
           provide: ApiService,
-          useValue: { listEvents, requestEventRegistrationLink, sendPortalInvite },
+          useValue: {
+            listEvents,
+            requestEventRegistrationLink,
+            sendPortalInvite,
+            requestWalletLink,
+          },
         },
       ],
     }).compileComponents();
@@ -58,6 +65,9 @@ describe('Events', () => {
     const fixture = TestBed.createComponent(Events);
     const fakeTab = { closed: false, opener: {}, location: { href: '' }, close: vi.fn() };
     const component = fixture.componentInstance as unknown as { openTab(): Window | null };
+    const redirect = vi
+      .spyOn(component as unknown as { redirect(u: string): void }, 'redirect')
+      .mockImplementation(() => undefined);
     const openTab = vi
       .spyOn(component, 'openTab')
       .mockImplementation(() => fakeTab as unknown as Window);
@@ -73,6 +83,7 @@ describe('Events', () => {
       navigate,
       openTab,
       fakeTab,
+      redirect,
       settle,
       fixture,
     };
@@ -324,6 +335,66 @@ describe('Events', () => {
       expect(el.querySelector('[data-testid=opens]')?.textContent).toContain('Jan 4, 2027');
       expect(el.querySelector<HTMLInputElement>('input[type=radio]')!.disabled).toBe(true);
       expect(el.querySelector<HTMLButtonElement>('main button, .btn-secondary')).toBeTruthy();
+    });
+  });
+
+  describe('wallet buttons', () => {
+    const buttons = (el: HTMLElement) => [
+      ...el.querySelectorAll<HTMLButtonElement>('[data-testid=wallet-buttons] button'),
+    ];
+    const withCard = (action: 'APPLE' | 'GOOGLE') => async () => {
+      const ctx = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, true);
+      buttons(ctx.el)[action === 'APPLE' ? 0 : 1].click();
+      await ctx.settle();
+      return ctx;
+    };
+
+    it('shows the official, unmodified Apple and Google badges', async () => {
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, true);
+      const imgs = [...el.querySelectorAll<HTMLImageElement>('[data-testid=wallet-buttons] img')];
+      expect(imgs.map((i) => i.getAttribute('src'))).toEqual([
+        'wallet/add-to-apple-wallet.svg',
+        'wallet/add-to-google-wallet.svg',
+      ]);
+      expect(imgs.map((i) => i.alt)).toEqual(['Add to Apple Wallet', 'Add to Google Wallet']);
+    });
+
+    it('is hidden unless dues are current', async () => {
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, false);
+      expect(buttons(el).length).toBe(0);
+    });
+
+    it.each(['APPLE', 'GOOGLE'] as const)('%s: fetches a link and goes to it', async (wallet) => {
+      requestWalletLink.mockResolvedValue({
+        success: true,
+        message: 'ok',
+        url: 'https://wallet.example/x?t=abc',
+      });
+      const { redirect } = await withCard(wallet)();
+      expect(requestWalletLink).toHaveBeenCalledWith('signed-token', wallet);
+      expect(redirect).toHaveBeenCalledWith('https://wallet.example/x?t=abc');
+    });
+
+    it('shows the message and stays put when no link is issued', async () => {
+      requestWalletLink.mockResolvedValue({
+        success: false,
+        message: 'Your membership card is available once your dues are current.',
+        url: null,
+      });
+      const { el, redirect } = await withCard('APPLE')();
+      expect(redirect).not.toHaveBeenCalled();
+      expect(el.querySelector('[data-testid=membership-card] [role=alert]')?.textContent).toContain(
+        'once your dues are current',
+      );
+    });
+
+    it('shows a friendly error when the request fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      requestWalletLink.mockRejectedValue(new Error('boom'));
+      const { el } = await withCard('GOOGLE')();
+      expect(el.querySelector('[data-testid=membership-card] [role=alert]')?.textContent).toContain(
+        'could not add your card',
+      );
     });
   });
 

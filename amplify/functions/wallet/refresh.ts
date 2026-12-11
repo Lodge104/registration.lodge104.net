@@ -1,0 +1,64 @@
+import { type MembershipCard, cardHash } from '../registration-api/membership-card';
+import type { PassStateStore } from './state';
+
+/**
+ * Brings every issued pass in line with the member's current data and tells
+ * the wallets about real changes. Run for stream changes (a member paid dues,
+ * changed chapter or honor) and by a daily sweep (a card expires on its date
+ * without any data changing).
+ *
+ * A pass is only tracked once someone has downloaded it (its STATE item
+ * exists), so members who never added a card cost nothing.
+ *
+ * Apple and Google are tracked separately: Apple's state must be saved before
+ * pushing (a device asks "what changed since?" after the push and the answer
+ * comes from that record), while Google's patch records success only after it
+ * works, so a failed Google call is retried on the next change or sweep.
+ */
+
+export type RefreshOutcome = 'not-issued' | 'no-record' | 'unchanged' | 'updated';
+
+export interface RefreshDeps {
+  state: PassStateStore;
+  loadCard: (bsaPersonId: number, now: Date) => Promise<MembershipCard | null>;
+  /** Tell Apple devices holding the pass to refresh. */
+  pushApple: (serialNumber: string) => Promise<void>;
+  /** Patch the saved Google Wallet object (a no-op if never saved). */
+  updateGoogle: (card: MembershipCard, now: Date) => Promise<void>;
+  log: (message: string, detail?: unknown) => void;
+}
+
+export async function refreshMember(
+  bsaPersonId: number,
+  deps: RefreshDeps,
+  now: Date,
+): Promise<RefreshOutcome> {
+  const serial = String(bsaPersonId);
+  const previous = await deps.state.load(serial);
+  if (!previous) return 'not-issued';
+
+  const card = await deps.loadCard(bsaPersonId, now);
+  if (!card) return 'no-record';
+
+  const hash = cardHash(card);
+  const appleStale = hash !== previous.hash;
+  const googleStale = previous.googleHash !== hash;
+  if (!appleStale && !googleStale) return 'unchanged';
+
+  const failed = (what: string, reason: unknown) =>
+    deps.log(`wallet-${what}-failed`, reason instanceof Error ? reason.message : String(reason));
+
+  if (appleStale) {
+    await deps.state.save(serial, hash, Math.floor(now.getTime() / 1000));
+    await deps.pushApple(serial).catch((err: unknown) => failed('apple-push', err));
+  }
+  if (googleStale) {
+    try {
+      await deps.updateGoogle(card, now);
+      await deps.state.saveGoogleHash(serial, hash);
+    } catch (err) {
+      failed('google-update', err);
+    }
+  }
+  return 'updated';
+}

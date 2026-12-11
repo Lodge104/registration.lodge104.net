@@ -1,0 +1,163 @@
+import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { PassState } from './state';
+import {
+  DeleteCommand,
+  DynamoDBDocumentClient,
+  PutCommand,
+  QueryCommand,
+  UpdateCommand,
+} from '@aws-sdk/lib-dynamodb';
+
+/**
+ * Apple's PassKit web service needs to remember which devices hold which
+ * passes, so it can tell them (via push) to refresh. One item per
+ * (device, pass) registration:
+ *
+ *   pk = DEVICE#<deviceLibraryIdentifier>   sk = PASS#<serialNumber>   pushToken, passTypeIdentifier
+ *   GSI "by-serial": serialNumber (hash) -> the devices holding that pass
+ *
+ * Also records a hash of the card last sent, so an unchanged card never
+ * triggers a push.
+ */
+
+const ddb = DynamoDBDocumentClient.from(new DynamoDBClient({}));
+const TABLE = process.env['WALLET_TABLE_NAME'] ?? '';
+const SERIAL_INDEX = 'by-serial';
+
+export interface Registration {
+  deviceId: string;
+  serialNumber: string;
+  pushToken: string;
+  passTypeIdentifier: string;
+}
+
+export const walletTable = () => {
+  if (!TABLE) throw new Error('WALLET_TABLE_NAME is not configured');
+  return TABLE;
+};
+
+export async function saveRegistration(r: Registration): Promise<void> {
+  await ddb.send(
+    new PutCommand({
+      TableName: walletTable(),
+      Item: {
+        pk: `DEVICE#${r.deviceId}`,
+        sk: `PASS#${r.serialNumber}`,
+        serialNumber: r.serialNumber,
+        pushToken: r.pushToken,
+        passTypeIdentifier: r.passTypeIdentifier,
+        registeredAt: new Date().toISOString(),
+      },
+    }),
+  );
+}
+
+export async function deleteRegistration(deviceId: string, serialNumber: string): Promise<void> {
+  await ddb.send(
+    new DeleteCommand({
+      TableName: walletTable(),
+      Key: { pk: `DEVICE#${deviceId}`, sk: `PASS#${serialNumber}` },
+    }),
+  );
+}
+
+/** Serial numbers a device holds for a pass type, optionally only those changed after `since`. */
+export async function serialsForDevice(
+  deviceId: string,
+  passTypeIdentifier: string,
+): Promise<string[]> {
+  const out: string[] = [];
+  let ExclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: walletTable(),
+        KeyConditionExpression: 'pk = :pk AND begins_with(sk, :p)',
+        ExpressionAttributeValues: { ':pk': `DEVICE#${deviceId}`, ':p': 'PASS#' },
+        ExclusiveStartKey,
+      }),
+    );
+    for (const item of page.Items ?? []) {
+      if (item['passTypeIdentifier'] === passTypeIdentifier) out.push(String(item['serialNumber']));
+    }
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return out;
+}
+
+/** Push tokens of every device holding `serialNumber`. */
+export async function pushTargets(serialNumber: string): Promise<Registration[]> {
+  const out: Registration[] = [];
+  let ExclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: walletTable(),
+        IndexName: SERIAL_INDEX,
+        KeyConditionExpression: 'serialNumber = :s',
+        ExpressionAttributeValues: { ':s': serialNumber },
+        ExclusiveStartKey,
+      }),
+    );
+    for (const i of page.Items ?? []) {
+      out.push({
+        deviceId: String(i['pk']).replace(/^DEVICE#/, ''),
+        serialNumber,
+        pushToken: String(i['pushToken']),
+        passTypeIdentifier: String(i['passTypeIdentifier']),
+      });
+    }
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return out;
+}
+
+/** The "last sent" record: what the card showed, when it changed, and what Google last got. */
+export async function loadPassState(serialNumber: string): Promise<PassState | null> {
+  const page = await ddb.send(
+    new QueryCommand({
+      TableName: walletTable(),
+      KeyConditionExpression: 'pk = :pk AND sk = :sk',
+      ExpressionAttributeValues: { ':pk': `PASS#${serialNumber}`, ':sk': 'STATE' },
+    }),
+  );
+  const item = page.Items?.[0];
+  if (!item) return null;
+  return {
+    hash: String(item['hash']),
+    updatedAt: Number(item['updatedAt']),
+    ...(item['googleHash'] ? { googleHash: String(item['googleHash']) } : {}),
+  };
+}
+
+export async function savePassState(
+  serialNumber: string,
+  hash: string,
+  updatedAt: number,
+): Promise<void> {
+  // Overwrites the item, which also clears googleHash (Google is now behind).
+  await ddb.send(
+    new PutCommand({
+      TableName: walletTable(),
+      Item: { pk: `PASS#${serialNumber}`, sk: 'STATE', hash, updatedAt },
+    }),
+  );
+}
+
+export async function saveGoogleHash(serialNumber: string, hash: string): Promise<void> {
+  await ddb
+    .send(
+      new UpdateCommand({
+        TableName: walletTable(),
+        Key: { pk: `PASS#${serialNumber}`, sk: 'STATE' },
+        UpdateExpression: 'SET googleHash = :h',
+        ConditionExpression: 'attribute_exists(pk) AND #hash = :h',
+        ExpressionAttributeNames: { '#hash': 'hash' },
+        ExpressionAttributeValues: { ':h': hash },
+      }),
+    )
+    .catch((err: unknown) => {
+      // The card changed again meanwhile; the next refresh will sync Google.
+      if ((err as { name?: string }).name !== 'ConditionalCheckFailedException') throw err;
+    });
+}

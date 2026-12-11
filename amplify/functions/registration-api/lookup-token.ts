@@ -36,6 +36,7 @@ export function verifyLookupToken(
   token: string | null | undefined,
   now: Date,
   key: Buffer,
+  ttlMs = LOOKUP_TOKEN_TTL_MS,
 ): number | null {
   assertKey(key); // a bad key is a configuration error, not an "invalid token"
   try {
@@ -54,7 +55,7 @@ export function verifyLookupToken(
     if (typeof b !== 'number' || !Number.isInteger(b) || b <= 0 || typeof t !== 'number') {
       return null;
     }
-    if (now.getTime() - t > LOOKUP_TOKEN_TTL_MS || t > now.getTime() + CLOCK_SKEW_MS) return null;
+    if (now.getTime() - t > ttlMs || t > now.getTime() + CLOCK_SKEW_MS) return null;
     return b;
   } catch {
     return null;

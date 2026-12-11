@@ -18,6 +18,7 @@ import {
   registrationState,
 } from './events';
 import { signLookupToken, verifyLookupToken } from './lookup-token';
+import { signWalletLink, type WalletKind } from './wallet-link';
 import { buildRosterIndex, createRosterCache, rosterKey, type RosterItem } from './roster';
 
 /*
@@ -60,6 +61,8 @@ const {
   MIN_PORTAL_AGE = '13',
   DUES_TIMEZONE = DEFAULT_LODGE_TIMEZONE,
   LOOKUP_TOKEN_SECRET_ARN,
+  WALLET_LINK_SECRET_ARN,
+  WALLET_SERVICE_URL,
   SIDE_EFFECTS_ENABLED,
   EVENT_ATTENDEES_TABLE_NAME = 'lodge104-event_attendees',
   EVENT_ATTENDEES_MEMBER_INDEX = 'BsaPersonId-index',
@@ -160,6 +163,12 @@ export interface EventListResult {
   } | null;
 }
 
+export interface WalletLinkResult {
+  success: boolean;
+  message: string;
+  url: string | null;
+}
+
 export interface EventLinkResult {
   success: boolean;
   message: string;
@@ -195,16 +204,26 @@ interface EventListArgs {
   lookupToken: string;
 }
 
+interface WalletLinkArgs {
+  lookupToken: string;
+  wallet: string;
+}
+
 interface EventLinkArgs {
   lookupToken: string;
   eventId: string;
 }
 
-type OperationArgs = LookupArgs | InviteArgs | EventListArgs | EventLinkArgs;
-type OperationResult = LookupResult | InviteResult | EventListResult | EventLinkResult;
+type OperationArgs = LookupArgs | InviteArgs | EventListArgs | EventLinkArgs | WalletLinkArgs;
+type OperationResult =
+  LookupResult | InviteResult | EventListResult | EventLinkResult | WalletLinkResult;
 
 type FieldName =
-  'lookupMember' | 'sendPortalInvite' | 'listEvents' | 'requestEventRegistrationLink';
+  | 'lookupMember'
+  | 'sendPortalInvite'
+  | 'listEvents'
+  | 'requestEventRegistrationLink'
+  | 'requestWalletLink';
 
 /**
  * Amplify Data's generated resolver invokes the function with a flat payload
@@ -234,6 +253,8 @@ export const handler = async (event: ResolverEvent<OperationArgs>): Promise<Oper
       return listEvents(args as EventListArgs);
     case 'requestEventRegistrationLink':
       return requestEventRegistrationLink(args as EventLinkArgs);
+    case 'requestWalletLink':
+      return requestWalletLink(args as WalletLinkArgs);
     default:
       throw new Error(`Unsupported field: ${String(field)}`);
   }
@@ -631,6 +652,61 @@ export async function requestEventRegistrationLink(
     throw new Error('LodgeMaster did not return a registration link. Please try again later.');
   }
   return { success: true, message: 'Registration link created', link };
+}
+
+// ---------------------------------------------------------------------------
+// requestWalletLink
+// ---------------------------------------------------------------------------
+
+let walletLinkKey: Promise<Buffer> | undefined;
+function getWalletLinkKey(): Promise<Buffer> {
+  walletLinkKey ??= (async () => {
+    if (!WALLET_LINK_SECRET_ARN) throw new Error('WALLET_LINK_SECRET_ARN is not configured');
+    const { SecretString } = await secrets.send(
+      new GetSecretValueCommand({ SecretId: WALLET_LINK_SECRET_ARN }),
+    );
+    if (!SecretString) throw new Error('The wallet link secret has no value');
+    return Buffer.from(SecretString, 'utf8');
+  })().catch((err: unknown) => {
+    walletLinkKey = undefined; // don't cache a failure
+    throw err;
+  });
+  return walletLinkKey;
+}
+
+/**
+ * A five-minute link to the wallet service that adds the member's card to
+ * Apple or Google Wallet. Only issued for members whose dues are current,
+ * re-checked here from the signed lookup token. The link itself carries a
+ * different signed token (see wallet-link.ts), never the lookup token.
+ */
+export async function requestWalletLink(
+  args: WalletLinkArgs,
+  now = new Date(),
+): Promise<WalletLinkResult> {
+  const fail = (message: string): WalletLinkResult => ({ success: false, message, url: null });
+
+  const wallet = clean(args.wallet).toUpperCase();
+  const kind: WalletKind | null =
+    wallet === 'APPLE' ? 'apple' : wallet === 'GOOGLE' ? 'google' : null;
+  if (!kind) return fail('Choose Apple Wallet or Google Wallet.');
+  if (!WALLET_SERVICE_URL) return fail('Wallet cards are not available right now.');
+
+  const bsaPersonId = verifyLookupToken(args.lookupToken, now, await getTokenKey());
+  if (bsaPersonId === null) return fail('Your session has expired. Please look yourself up again.');
+
+  const records = await queryByBsaId(bsaPersonId);
+  if (records.length === 0) {
+    return fail('We could not find your member record. Please look yourself up again.');
+  }
+  if (!duesStatus(latestRecord(records), now, DUES_TIMEZONE).current) {
+    return fail('Your membership card is available once your dues are current.');
+  }
+
+  const token = signWalletLink(kind, bsaPersonId, now, await getWalletLinkKey());
+  const base = WALLET_SERVICE_URL.replace(/\/$/, '');
+  const path = kind === 'apple' ? '/apple/pass' : '/google/save';
+  return { success: true, message: 'ok', url: `${base}${path}?t=${encodeURIComponent(token)}` };
 }
 
 // ---------------------------------------------------------------------------

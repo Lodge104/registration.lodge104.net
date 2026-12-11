@@ -33,6 +33,10 @@ export class Events implements OnInit {
   protected readonly action = this.session.action;
   protected readonly duesCurrent = this.session.duesCurrent;
   protected readonly cardUrl = MEMBERSHIP_CARD_URL;
+
+  // Add the membership card to Apple / Google Wallet
+  protected readonly walletBusy = signal<'APPLE' | 'GOOGLE' | null>(null);
+  protected readonly walletError = signal<string | null>(null);
   protected readonly portalUrl = PORTAL_URL;
 
   // Portal-account invitation modal
@@ -157,6 +161,39 @@ export class Events implements OnInit {
     } finally {
       this.busyEventId.set(null);
     }
+  }
+
+  /**
+   * Asks the API for a short-lived link, then goes to it: Apple's opens the
+   * "Add to Wallet" sheet straight from the download, Google's redirects to
+   * its "Save to Google Wallet" page. Same tab, so mobile browsers hand the
+   * pass to the wallet app.
+   */
+  protected async addToWallet(wallet: 'APPLE' | 'GOOGLE'): Promise<void> {
+    const token = this.session.lookupToken();
+    if (!token || this.walletBusy()) return;
+    this.walletError.set(null);
+    this.walletBusy.set(wallet);
+    try {
+      const result = await this.api.requestWalletLink(token, wallet);
+      if (!result.success || !result.url) {
+        this.walletError.set(result.message);
+        return;
+      }
+      this.redirect(result.url);
+    } catch (err) {
+      console.error('requestWalletLink failed', err);
+      this.walletError.set(
+        `We could not add your card right now. Please try again, or email ${CONTACT_EMAIL}.`,
+      );
+    } finally {
+      this.walletBusy.set(null);
+    }
+  }
+
+  /** Isolated so tests can stub navigation. */
+  protected redirect(url: string): void {
+    window.location.assign(url);
   }
 
   protected openInvite(): void {

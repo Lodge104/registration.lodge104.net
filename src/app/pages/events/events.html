@@ -236,14 +236,59 @@
         <h3 id="card-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
           Membership card
         </h3>
-        <p class="mb-3">Your dues are current. Download your digital membership card.</p>
+        <p class="mb-3">
+          Your dues are current. Add your membership card to your phone's wallet, or get the
+          printable version below.
+        </p>
+
+        <!--
+                  Official Apple and Google badges, unmodified and shown at the same
+                  height with clear space around them (no dimming, effects or overlays).
+                -->
+        <div class="mb-4 flex flex-wrap items-center gap-3" data-testid="wallet-buttons">
+          <button
+            type="button"
+            class="focus-visible:outline-primary rounded-sm p-[4px] focus-visible:outline-2"
+            aria-label="Add to Apple Wallet"
+            [attr.aria-busy]="walletBusy() === 'APPLE'"
+            (click)="addToWallet('APPLE')"
+          >
+            <img
+              src="wallet/add-to-apple-wallet.svg"
+              alt="Add to Apple Wallet"
+              height="44"
+              class="block h-[44px] w-auto"
+            />
+          </button>
+          <button
+            type="button"
+            class="focus-visible:outline-primary rounded-full p-[4px] focus-visible:outline-2"
+            aria-label="Add to Google Wallet"
+            [attr.aria-busy]="walletBusy() === 'GOOGLE'"
+            (click)="addToWallet('GOOGLE')"
+          >
+            <img
+              src="wallet/add-to-google-wallet.svg"
+              alt="Add to Google Wallet"
+              height="44"
+              class="block h-[44px] w-auto"
+            />
+          </button>
+        </div>
+        @if (walletBusy()) {
+          <p class="mb-3" role="status">Preparing your card…</p>
+        }
+        @if (walletError(); as err) {
+          <p class="text-error mb-3" role="alert">{{ err }}</p>
+        }
+
         <a
           class="btn btn-secondary btn-sm"
           [href]="cardUrl"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Get your membership card
+          Get your printable membership card
         </a>
       </section>
     }
