@@ -67,8 +67,8 @@ describe('isEventEligible', () => {
     expect(isEventEligible(open({ isOnlineRegEnabled: false }), member, now)).toBe(false);
   });
 
-  it('excludes hidden and calendar-only events', () => {
-    expect(isEventEligible(open({ isHiddenFromCalendar: true }), member, now)).toBe(false);
+  it('excludes calendar-only events but keeps ones hidden from the calendar', () => {
+    expect(isEventEligible(open({ isHiddenFromCalendar: true }), member, now)).toBe(true);
     expect(isEventEligible(open({ isCalendarOnly: true }), member, now)).toBe(false);
   });
 
@@ -174,6 +174,12 @@ describe('isEventEligible', () => {
     expect(isEventEligible(vigil, { ...member, Level: 'Candidate' }, now)).toBe(false);
   });
 
+  it('offers a hidden Vigil induction to Vigil members only', () => {
+    const hiddenVigil = open({ isHiddenFromCalendar: true, isVigilInduction: true });
+    expect(isEventEligible(hiddenVigil, { ...member, Level: 'Vigil' }, now)).toBe(true);
+    expect(isEventEligible(hiddenVigil, member, now)).toBe(false);
+  });
+
   it('rejects malformed items', () => {
     expect(isEventEligible(open({ id: undefined }), member, now)).toBe(false);
     expect(isEventEligible(open({ name: '  ' }), member, now)).toBe(false);
@@ -195,7 +201,7 @@ describe('eligibleEvents', () => {
     const result = eligibleEvents(
       [
         open({ id: 3, name: 'Later', startDateTime: '2027-07-26T13:00:00Z' }),
-        open({ id: 2, name: 'Hidden', isHiddenFromCalendar: true }),
+        open({ id: 2, name: 'Calendar only', isCalendarOnly: true }),
         open({ id: 1, name: ' Sooner ', startDateTime: '2027-01-10T13:00:00Z', eventLocation: '' }),
       ],
       member,

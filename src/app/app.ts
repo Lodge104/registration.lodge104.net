@@ -13,5 +13,5 @@ export class App {
   protected readonly session = inject(MemberSession);
   protected readonly contactEmail = CONTACT_EMAIL;
   protected readonly year = new Date().getFullYear();
-  protected readonly version = '1.0.0';
+  protected readonly version = '2.0.0';
 }

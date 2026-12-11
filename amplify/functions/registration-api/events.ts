@@ -108,7 +108,9 @@ export function isCandidate(member: EventMember): boolean {
  * that registration may not have opened yet (such events are listed with their
  * opening date but can't be registered for; see isEventEligible).
  *   - a modern LodgeMaster event with online registration enabled,
- *   - not past (it hasn't ended), and not hidden or calendar-only,
+ *   - not past (it hasn't ended), and not calendar-only. Events hidden from the
+ *     calendar (isHiddenFromCalendar) are still offered, since the lodge hides
+ *     some events from the public calendar but keeps online registration on,
  *   - both registration dates present and `now` not past the closing date,
  *   - chapter events only for members of that chapter,
  *   - candidates only see Ordeal inductions,
@@ -124,7 +126,7 @@ export function isEventListable(
 ): boolean {
   if (typeof event.id !== 'number' || !event.name?.trim()) return false;
   if (event.isModernEvent !== true || event.isOnlineRegEnabled !== true) return false;
-  if (event.isHiddenFromCalendar === true || event.isCalendarOnly === true) return false;
+  if (event.isCalendarOnly === true) return false;
 
   const start = parseEventTime(event.startDateTime, timeZone);
   const end = parseEventTime(event.endDateTime, timeZone) ?? start;
