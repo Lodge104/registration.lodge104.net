@@ -26,7 +26,7 @@ describe('App', () => {
     const fixture = TestBed.createComponent(App);
     await fixture.whenStable();
     const compiled = fixture.nativeElement as HTMLElement;
-    expect(compiled.querySelector('header')?.textContent).toContain(
+    expect(compiled.querySelector('header img')?.getAttribute('alt')).toBe(
       'Occoneechee Lodge #104 Online Registration',
     );
     expect(compiled.querySelector('a[href="mailto:registration@lodge104.net"]')).toBeTruthy();
