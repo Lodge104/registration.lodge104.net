@@ -47,10 +47,11 @@ describe('Events', () => {
     token: string | null = 'signed-token',
     action: PortalAction | null = 'ACCOUNT_ACTIVE',
     email: string | null = 'pat@example.com',
+    duesCurrent = false,
   ) {
     const session = TestBed.inject(MemberSession);
     session.clear();
-    if (token) session.set(token, 'Pat', action, email);
+    if (token) session.set(token, 'Pat', action, email, duesCurrent);
     if (result) listEvents.mockResolvedValue(result);
     const navigate = vi.spyOn(TestBed.inject(Router), 'navigateByUrl').mockResolvedValue(true);
 
@@ -293,6 +294,22 @@ describe('Events', () => {
     });
   });
 
+  describe('membership card box', () => {
+    const box = (el: HTMLElement) => el.querySelector('[data-testid=membership-card]');
+
+    it('links to the membership card when dues are current', async () => {
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, true);
+      const link = box(el)!.querySelector<HTMLAnchorElement>('a')!;
+      expect(link.href).toBe('https://members.oa-scouting.org/membership-card');
+      expect(link.rel).toContain('noopener');
+    });
+
+    it.each([false])('is hidden when dues are not confirmed current (%s)', async (dues) => {
+      const { el } = await setup(list([event()]), 'signed-token', 'ACCOUNT_ACTIVE', null, dues);
+      expect(box(el)).toBeNull();
+    });
+  });
+
   describe('portal sidebar', () => {
     const sidebar = (el: HTMLElement) => el.querySelector('[data-testid=portal-sidebar]')!;
     const form = (el: HTMLElement) => el.querySelector('.modal form')!;
@@ -306,8 +323,9 @@ describe('Events', () => {
 
     it('is placed beside the main content on wide screens and stacks on narrow ones', async () => {
       const { el } = await setup(list([event()]));
-      expect(sidebar(el).parentElement!.className).toContain('lg:flex-row');
-      expect(sidebar(el).parentElement!.className).toContain('flex-col');
+      const layout = sidebar(el).parentElement!.parentElement!;
+      expect(layout.className).toContain('lg:flex-row');
+      expect(layout.className).toContain('flex-col');
     });
 
     it('explains that accounts are unavailable under 13, with no invite', async () => {

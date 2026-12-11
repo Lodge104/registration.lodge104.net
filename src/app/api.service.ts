@@ -12,6 +12,7 @@ export interface MemberLookup {
   firstName: string | null;
   email: string | null;
   lookupToken: string | null;
+  duesCurrent?: boolean | null;
 }
 
 export interface InviteResult {

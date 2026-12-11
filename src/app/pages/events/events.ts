@@ -7,6 +7,7 @@ import { CONTACT_EMAIL } from '../../site-config';
 
 const LODGE_TIMEZONE = 'America/New_York';
 
+export const MEMBERSHIP_CARD_URL = 'https://members.oa-scouting.org/membership-card';
 export const PORTAL_URL = 'https://portal.oa-scouting.org/';
 
 /**
@@ -29,6 +30,8 @@ export class Events implements OnInit {
   protected readonly contactEmail = CONTACT_EMAIL;
   protected readonly firstName = this.session.firstName;
   protected readonly action = this.session.action;
+  protected readonly duesCurrent = this.session.duesCurrent;
+  protected readonly cardUrl = MEMBERSHIP_CARD_URL;
   protected readonly portalUrl = PORTAL_URL;
 
   // Portal-account invitation modal
@@ -178,7 +181,13 @@ export class Events implements OnInit {
         this.sentTo.set(sent);
         this.inviteDone.set(true);
         // The member now has an invitation outstanding.
-        this.session.set(token, this.session.firstName(), 'RESEND_INVITE', sent);
+        this.session.set(
+          token,
+          this.session.firstName(),
+          'RESEND_INVITE',
+          sent,
+          this.duesCurrent(),
+        );
       } else {
         this.inviteError.set(result.message);
       }

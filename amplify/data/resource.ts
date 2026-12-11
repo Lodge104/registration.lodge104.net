@@ -27,6 +27,7 @@ const schema = a.schema({
     firstName: a.string(),
     email: a.string(),
     lookupToken: a.string(),
+    duesCurrent: a.boolean(),
   }),
 
   InviteResult: a.customType({

@@ -84,7 +84,13 @@ export class Start {
 
       // Every identified member gets the dashboard, whatever their age,
       // dues or portal-account status.
-      this.session.set(result.lookupToken, result.firstName, result.action, result.email);
+      this.session.set(
+        result.lookupToken,
+        result.firstName,
+        result.action,
+        result.email,
+        result.duesCurrent === true,
+      );
       await this.router?.navigateByUrl('/events');
     } catch (err) {
       console.error('lookupMember failed', err);

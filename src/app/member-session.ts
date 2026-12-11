@@ -15,17 +15,21 @@ export class MemberSession {
   readonly action = signal<PortalAction | null>(null);
   /** The member's primary email on file (pre-fills the invitation). */
   readonly email = signal<string | null>(null);
+  /** True only when the lookup confirmed the member's dues are current. */
+  readonly duesCurrent = signal(false);
 
   set(
     lookupToken: string,
     firstName: string | null,
     action: PortalAction | null = null,
     email: string | null = null,
+    duesCurrent = false,
   ): void {
     this.lookupToken.set(lookupToken);
     this.firstName.set(firstName);
     this.action.set(action);
     this.email.set(email);
+    this.duesCurrent.set(duesCurrent);
   }
 
   clear(): void {
@@ -33,5 +37,6 @@ export class MemberSession {
     this.firstName.set(null);
     this.action.set(null);
     this.email.set(null);
+    this.duesCurrent.set(false);
   }
 }

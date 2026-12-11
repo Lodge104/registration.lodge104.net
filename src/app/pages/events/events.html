@@ -159,47 +159,68 @@
     }
   </div>
 
-  <aside
-    class="border-base-300 bg-base-200 rounded-box w-full border p-4 lg:sticky lg:top-4 lg:w-80 lg:shrink-0"
-    aria-labelledby="portal-heading"
-    data-testid="portal-sidebar"
-  >
-    <h3 id="portal-heading" class="text-primary mb-2 text-lg font-bold">OA Member portal</h3>
-    @switch (action()) {
-      @case ('ACCOUNT_ACTIVE') {
-        <p class="mb-3">You have an active portal account.</p>
+  <div class="w-full space-y-4 lg:sticky lg:top-4 lg:w-80 lg:shrink-0">
+    <aside
+      class="border-base-300 bg-base-200 rounded-box w-full border p-4"
+      aria-labelledby="portal-heading"
+      data-testid="portal-sidebar"
+    >
+      <h3 id="portal-heading" class="text-primary mb-2 text-lg font-bold">OA Member portal</h3>
+      @switch (action()) {
+        @case ('ACCOUNT_ACTIVE') {
+          <p class="mb-3">You have an active portal account.</p>
+          <a
+            class="btn btn-secondary btn-sm"
+            [href]="portalUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open the member portal
+          </a>
+        }
+        @case ('CREATE_ACCOUNT') {
+          <p class="mb-3">You don't have a portal account yet. We can email you an invitation.</p>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
+            Create your portal account
+          </button>
+        }
+        @case ('RESEND_INVITE') {
+          <p class="mb-3">An invitation was sent but the account isn't set up yet.</p>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
+            Resend invitation
+          </button>
+        }
+        @case ('UNDER_AGE') {
+          <p>Portal accounts are available to members age 13 and older.</p>
+        }
+        @default {
+          <p>
+            We can't tell the status of your portal account. Please email
+            <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a> for help.
+          </p>
+        }
+      }
+    </aside>
+
+    @if (duesCurrent()) {
+      <section
+        class="border-base-300 bg-base-200 rounded-box w-full border p-4"
+        aria-labelledby="card-heading"
+        data-testid="membership-card"
+      >
+        <h3 id="card-heading" class="text-primary mb-2 text-lg font-bold">Membership card</h3>
+        <p class="mb-3">Your dues are current. Download your digital membership card.</p>
         <a
           class="btn btn-secondary btn-sm"
-          [href]="portalUrl"
+          [href]="cardUrl"
           target="_blank"
           rel="noopener noreferrer"
         >
-          Open the member portal
+          Get your membership card
         </a>
-      }
-      @case ('CREATE_ACCOUNT') {
-        <p class="mb-3">You don't have a portal account yet. We can email you an invitation.</p>
-        <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
-          Create your portal account
-        </button>
-      }
-      @case ('RESEND_INVITE') {
-        <p class="mb-3">An invitation was sent but the account isn't set up yet.</p>
-        <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
-          Resend invitation
-        </button>
-      }
-      @case ('UNDER_AGE') {
-        <p>Portal accounts are available to members age 13 and older.</p>
-      }
-      @default {
-        <p>
-          We can't tell the status of your portal account. Please email
-          <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a> for help.
-        </p>
-      }
+      </section>
     }
-  </aside>
+  </div>
 </div>
 
 @if (inviteOpen()) {

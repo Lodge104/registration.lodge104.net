@@ -6,7 +6,7 @@ import {
   type QueryCommandOutput,
 } from '@aws-sdk/lib-dynamodb';
 import { GetSecretValueCommand, SecretsManagerClient } from '@aws-sdk/client-secrets-manager';
-import { DEFAULT_LODGE_TIMEZONE, ageOn } from './lodge-date';
+import { DEFAULT_LODGE_TIMEZONE, ageOn, duesStatus } from './lodge-date';
 import {
   type EligibleEvent,
   type EventItem,
@@ -125,6 +125,8 @@ export interface LookupResult {
   firstName: string | null;
   email: string | null;
   lookupToken: string | null;
+  /** Whether the member's dues cover the current dues year (null when not found). */
+  duesCurrent: boolean | null;
 }
 
 export interface InviteResult {
@@ -252,6 +254,7 @@ export async function lookupMember(args: LookupArgs, now = new Date()): Promise<
     firstName: clean(member.FirstName) || null,
     email: clean(member.EmailPrimaryAddress) || null,
     lookupToken: signLookupToken(bsaPersonId, now, await getTokenKey()),
+    duesCurrent: duesStatus(member, now, DUES_TIMEZONE).current,
   };
 }
 
@@ -365,7 +368,14 @@ export function portalAction(member: MemberRecord, now: Date): PortalAction {
 }
 
 function notFound(status: Exclude<LookupStatus, 'FOUND'>): LookupResult {
-  return { status, action: null, firstName: null, email: null, lookupToken: null };
+  return {
+    status,
+    action: null,
+    firstName: null,
+    email: null,
+    lookupToken: null,
+    duesCurrent: null,
+  };
 }
 
 // ---------------------------------------------------------------------------
