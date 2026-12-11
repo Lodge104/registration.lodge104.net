@@ -1,6 +1,6 @@
 <div class="flex flex-col gap-8 lg:flex-row lg:items-start">
   <div class="min-w-0 flex-1" data-testid="dashboard-main">
-    <h2 class="text-primary mb-4 text-[1.875rem] leading-tight font-medium">
+    <h2 class="text-[rgba(0,0,0,.75)] mb-4 text-[1.875rem] leading-tight font-medium">
       {{ candidate() ? 'Choose your Ordeal' : 'Upcoming events' }}
     </h2>
 
@@ -165,7 +165,7 @@
       aria-labelledby="portal-heading"
       data-testid="portal-sidebar"
     >
-      <h3 id="portal-heading" class="text-primary mb-2 text-lg font-bold">OA Member portal</h3>
+      <h3 id="portal-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">OA Member portal</h3>
       @switch (action()) {
         @case ('ACCOUNT_ACTIVE') {
           <p class="mb-3">You have an active portal account.</p>
@@ -208,7 +208,7 @@
         aria-labelledby="card-heading"
         data-testid="membership-card"
       >
-        <h3 id="card-heading" class="text-primary mb-2 text-lg font-bold">Membership card</h3>
+        <h3 id="card-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">Membership card</h3>
         <p class="mb-3">Your dues are current. Download your digital membership card.</p>
         <a
           class="btn btn-secondary btn-sm"
@@ -227,7 +227,7 @@
   <div class="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="invite-title">
     @if (inviteDone()) {
       <div class="modal-box">
-        <h3 id="invite-title" class="text-primary text-lg font-bold">Check your email</h3>
+        <h3 id="invite-title" class="text-[rgba(0,0,0,.75)] text-lg font-bold">Check your email</h3>
         <p class="py-4">
           We just sent an email to <strong>{{ sentTo() }}</strong>. Please follow the directions in
           that email to finish setting up your account.
@@ -238,7 +238,7 @@
       </div>
     } @else {
       <form class="modal-box" (submit)="$event.preventDefault(); submitInvite()" novalidate>
-        <h3 id="invite-title" class="text-primary text-lg font-bold">
+        <h3 id="invite-title" class="text-[rgba(0,0,0,.75)] text-lg font-bold">
           {{
             action() === 'RESEND_INVITE'
               ? 'Resend your portal invitation'

@@ -7,7 +7,8 @@
 
 /*
  * "lodgemaster" theme — colors & metrics taken from https://lodgemaster.oa-scouting.org
- *   OA red     #E31837  headings, links
+ *   OA red     #E31837  links
+ *   Headings   rgba(0,0,0,.75)
  *   Navy       #232E3A  navbar
  *   Charcoal   #36454F  buttons, footer
  *   Body text  #212529  on white, 14px system-ui
