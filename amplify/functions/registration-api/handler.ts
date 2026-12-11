@@ -14,6 +14,7 @@ import {
   eligibleEvents,
   isCandidate,
   isEventEligible,
+  registeredEventIds,
   registrationState,
 } from './events';
 import { signLookupToken, verifyLookupToken } from './lookup-token';
@@ -55,8 +56,6 @@ const {
   MEMBER_DATA_TABLE_NAME = 'lodge104-member_data',
   KEYS_TABLE_NAME = 'lodge104-keys',
   EVENT_DATA_TABLE_NAME = 'lodge104-event_data',
-  EVENT_ATTENDEES_TABLE_NAME = 'lodge104-event_attendees',
-  EVENT_ATTENDEES_MEMBER_INDEX = 'BsaPersonId-index',
   LODGEMASTER_BASE_URL = 'https://lodgemaster-client.oa-scouting.org',
   MIN_PORTAL_AGE = '13',
   DUES_TIMEZONE = DEFAULT_LODGE_TIMEZONE,
@@ -66,6 +65,8 @@ const {
 } = process.env;
 
 const XSRF_TOKEN_COOKIE = 'XSRF-TOKEN';
+/** LodgeMaster lists a member's registrations from this date forward (i.e. all of them). */
+const REGISTRATION_HISTORY_FROM = '1915-1-1';
 const REGISTRATION_LINK_ORIGIN = 'https://members.oa-scouting.org';
 
 /** Default-deny: only an explicit "true" (set by backend.ts) enables side effects. */
@@ -457,37 +458,24 @@ async function eventEligibleMember(
 }
 
 /**
- * Event ids the member is registered for, from lodge104-event_attendees via
- * its BsaPersonId index (one row per registration; only the key is read).
+ * Event ids the member is registered for, read live from LodgeMaster (the
+ * lodge104-event_data table is synced too rarely to know about a registration
+ * made minutes ago). Fails rather than guessing: treating a lookup failure as
+ * "not registered" could offer a duplicate registration or let a candidate
+ * pick a second Ordeal.
  */
-async function loadRegisteredEventIds(bsaPersonId: number): Promise<Set<number>> {
-  const ids = new Set<number>();
-  let ExclusiveStartKey: Record<string, unknown> | undefined;
-  do {
-    const page = await ddb.send(
-      new QueryCommand({
-        TableName: EVENT_ATTENDEES_TABLE_NAME,
-        IndexName: EVENT_ATTENDEES_MEMBER_INDEX,
-        KeyConditionExpression: 'BsaPersonId = :id',
-        ExpressionAttributeValues: { ':id': bsaPersonId },
-        ProjectionExpression: 'eventId',
-        ExclusiveStartKey,
-      }),
-    );
-    for (const item of page.Items ?? []) {
-      if (typeof item['eventId'] === 'number') ids.add(item['eventId']);
-    }
-    ExclusiveStartKey = page.LastEvaluatedKey;
-  } while (ExclusiveStartKey);
-  return ids;
+async function loadRegisteredEventIds(member: MemberRecord): Promise<Set<number>> {
+  if (!member.OalmId) throw new Error('Your member record is missing a LodgeMaster ID.');
+  const registrations = await callLodgeMaster<unknown>(
+    'GET',
+    `/api/members/${encodeURIComponent(String(member.OalmId))}/events/${REGISTRATION_HISTORY_FROM}`,
+  );
+  return registeredEventIds(registrations);
 }
 
 /** Everything the event operations need about one member, loaded in parallel. */
 async function memberEventContext(member: MemberRecord, now: Date) {
-  const [allEvents, registered] = await Promise.all([
-    loadEvents(),
-    loadRegisteredEventIds(member.BsaPersonId),
-  ]);
+  const [allEvents, registered] = await Promise.all([loadEvents(), loadRegisteredEventIds(member)]);
   const activeOrdeal = isCandidate(member)
     ? activeOrdealRegistration(allEvents, registered, now, DUES_TIMEZONE)
     : null;

@@ -7,6 +7,7 @@ import {
   isEventEligible,
   isEventListable,
   parseEventTime,
+  registeredEventIds,
   registrationState,
 } from './events';
 
@@ -321,5 +322,25 @@ describe('one Ordeal at a time (candidates)', () => {
     expect(registrationState(11, member, registered, active)).toBe('open');
     expect(registrationState(12, member, registered, active)).toBe('open');
     expect(registrationState(10, member, registered, active)).toBe('registered');
+  });
+});
+
+describe('registeredEventIds', () => {
+  it('collects the eventId of each LodgeMaster registration', () => {
+    const ids = registeredEventIds([
+      { id: 1000022246, eventId: 1000000143, isModernEvent: false },
+      { id: 1000020881, eventId: 1000000144 },
+      { id: 5, eventId: 1000000143 },
+    ]);
+    expect([...ids].sort()).toEqual([1000000143, 1000000144]);
+  });
+
+  it('ignores anything that is not a registration with a numeric eventId', () => {
+    expect(registeredEventIds([{ eventId: '1' }, { id: 2 }, null, 7, { eventId: NaN }]).size).toBe(
+      0,
+    );
+    for (const bad of [null, undefined, {}, 'x', 42]) {
+      expect(registeredEventIds(bad).size).toBe(0);
+    }
   });
 });

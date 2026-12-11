@@ -36,7 +36,7 @@ export interface EligibleEvent {
   location: string | null;
   startDateTime: string;
   endDateTime: string | null;
-  /** The member already has a registration (lodge104-event_attendees) for this event. */
+  /** The member already has a registration (from LodgeMaster) for this event. */
   alreadyRegistered: boolean;
   /**
    * Lodge-local date (YYYY-MM-DD) online registration opens, set only while it
@@ -93,6 +93,21 @@ function zoneOffsetMs(at: Date, timeZone: string): number {
 function same(a: string | null | undefined, b: string | null | undefined): boolean {
   const norm = (v: string | null | undefined) => (v ?? '').trim().toLowerCase();
   return norm(a) !== '' && norm(a) === norm(b);
+}
+
+/**
+ * Event ids from LodgeMaster's `GET /api/members/{oalmId}/events/{from}`, which
+ * returns one record per registration (`{ eventId, ... }`). Anything that isn't
+ * a registration with a numeric eventId is ignored.
+ */
+export function registeredEventIds(registrations: unknown): Set<number> {
+  const ids = new Set<number>();
+  if (!Array.isArray(registrations)) return ids;
+  for (const r of registrations) {
+    const id = (r as { eventId?: unknown } | null)?.eventId;
+    if (typeof id === 'number' && Number.isFinite(id)) ids.add(id);
+  }
+  return ids;
 }
 
 /** Whether `event` belongs to a single chapter rather than the whole lodge. */
