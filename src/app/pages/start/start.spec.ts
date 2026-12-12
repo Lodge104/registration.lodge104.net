@@ -15,9 +15,11 @@ const found = (over: Partial<MemberLookup> = {}): MemberLookup => ({
 
 describe('Start', () => {
   const lookupMember = vi.fn<ApiService['lookupMember']>();
+  const walletAvailability = vi.fn<ApiService['walletAvailability']>();
 
   beforeEach(async () => {
     lookupMember.mockReset();
+    walletAvailability.mockReset().mockResolvedValue({ apple: true, google: true, samsung: false });
     sessionStorage.clear();
     await TestBed.configureTestingModule({
       imports: [Start],
@@ -25,7 +27,7 @@ describe('Start', () => {
         provideRouter([]),
         {
           provide: ApiService,
-          useValue: { lookupMember },
+          useValue: { lookupMember, walletAvailability },
         },
       ],
     }).compileComponents();
@@ -149,5 +151,63 @@ describe('Start', () => {
     const { el, submitBsa } = await setup();
     await submitBsa();
     expect(el.querySelector('[role=alert]')?.textContent).toContain('Something went wrong');
+  });
+
+  describe('wallet mobile ID button', () => {
+    const IPHONE =
+      'Mozilla/5.0 (iPhone; CPU iPhone OS 26_0 like Mac OS X) AppleWebKit/605.1.15 Version/26.0 Mobile/15E148 Safari/604.1';
+    const ANDROID =
+      'Mozilla/5.0 (Linux; Android 15; Pixel 9) AppleWebKit/537.36 Chrome/140.0 Mobile Safari/537.36';
+
+    afterEach(() => {
+      delete (window as unknown as Record<string, unknown>)['DigitalCredential'];
+      vi.restoreAllMocks();
+    });
+
+    async function withWallet(ua: string, supported = true) {
+      vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(ua);
+      if (supported) (window as unknown as Record<string, unknown>)['DigitalCredential'] = class {};
+      const fixture = TestBed.createComponent(Start);
+      await fixture.whenStable();
+      fixture.detectChanges();
+      await fixture.whenStable();
+      fixture.detectChanges();
+      return fixture.nativeElement as HTMLElement;
+    }
+
+    it("uses Apple's own artwork on Apple devices", async () => {
+      const el = await withWallet(IPHONE);
+      const button = el.querySelector<HTMLButtonElement>('[data-testid=wallet-button]')!;
+      expect(button.getAttribute('aria-label')).toBe('Verify identity with Apple Wallet');
+      expect(button.querySelector('img')?.getAttribute('src')).toBe(
+        'wallet/verify-identity-with-apple-wallet.png',
+      );
+    });
+
+    it('uses a plain labelled button elsewhere', async () => {
+      const el = await withWallet(ANDROID);
+      const button = el.querySelector<HTMLButtonElement>('[data-testid=wallet-button]')!;
+      expect(button.textContent?.trim()).toBe('Verify with Google Wallet');
+      expect(button.querySelector('img')).toBeNull();
+    });
+
+    it('is hidden when the browser has no Digital Credentials API', async () => {
+      const el = await withWallet(IPHONE, false);
+      expect(el.querySelector('[data-testid=wallet-button]')).toBeNull();
+      expect(walletAvailability).not.toHaveBeenCalled();
+    });
+
+    it('is hidden when that wallet is switched off', async () => {
+      walletAvailability.mockResolvedValue({ apple: false, google: true, samsung: false });
+      const el = await withWallet(IPHONE);
+      expect(el.querySelector('[data-testid=wallet-button]')).toBeNull();
+    });
+
+    it('stays hidden if the availability check fails', async () => {
+      vi.spyOn(console, 'error').mockImplementation(() => undefined);
+      walletAvailability.mockRejectedValue(new Error('boom'));
+      const el = await withWallet(IPHONE);
+      expect(el.querySelector('[data-testid=wallet-button]')).toBeNull();
+    });
   });
 });

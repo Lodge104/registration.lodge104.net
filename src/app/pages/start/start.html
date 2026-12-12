@@ -146,15 +146,35 @@
         </button>
       </div>
       @if (walletSupported && walletEnabled()) {
-      <div class="divider my-0">or</div>
-      <div class="flex justify-center">
-        <button type="button" class="btn btn-outline" [disabled]="loading()" (click)="verifyWithWallet()">
-          {{ walletLabel }}
-        </button>
-      </div>
-      <p class="text-base-content/60 text-center text-sm">
-        Shares only your name and birthdate from your mobile ID. Nothing is stored.
-      </p>
+        <div class="divider my-0">or</div>
+        <div class="flex justify-center">
+          @if (platform === 'APPLE') {
+            <!-- Apple's own "Verify Identity with Apple Wallet" artwork. -->
+            <button
+              type="button"
+              class="cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+              data-testid="wallet-button"
+              aria-label="Verify identity with Apple Wallet"
+              [disabled]="loading()"
+              (click)="verifyWithWallet()"
+            >
+              <img src="wallet/verify-identity-with-apple-wallet.png" alt="" class="h-12 w-auto" />
+            </button>
+          } @else {
+            <button
+              type="button"
+              class="btn btn-outline"
+              data-testid="wallet-button"
+              [disabled]="loading()"
+              (click)="verifyWithWallet()"
+            >
+              {{ walletLabel }}
+            </button>
+          }
+        </div>
+        <p class="text-base-content/60 text-center text-sm">
+          Shares only your name and birthdate from your mobile ID. Nothing is stored.
+        </p>
       }
     </div>
   </form>
