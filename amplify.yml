@@ -17,6 +17,7 @@ frontend:
     build:
       commands:
         - npx ng build --configuration=production
+        - node scripts/install-domain-association.mjs dist/registration/browser
   artifacts:
     baseDirectory: dist/registration/browser
     files:
