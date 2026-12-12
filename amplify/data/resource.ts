@@ -82,6 +82,33 @@ const schema = a.schema({
     url: a.string(),
   }),
 
+  WalletRequestResult: a.customType({
+    success: a.boolean().required(),
+    message: a.string().required(),
+    requestJson: a.string(),
+    nonce: a.string(),
+  }),
+
+  /** Builds a mobile-ID (mDL) request for the Digital Credentials API. */
+  createWalletRequest: a
+    .query()
+    .arguments({ platform: a.string().required() })
+    .returns(a.ref('WalletRequestResult'))
+    .handler(a.handler.function(registrationApi))
+    .authorization((allow) => [allow.publicApiKey()]),
+
+  /** Verifies a wallet mobile-ID response and looks the member up by its name + birth date. */
+  verifyWalletCredential: a
+    .query()
+    .arguments({
+      platform: a.string().required(),
+      nonce: a.string().required(),
+      response: a.string().required(),
+    })
+    .returns(a.ref('LookupResult'))
+    .handler(a.handler.function(registrationApi))
+    .authorization((allow) => [allow.publicApiKey()]),
+
   /** Find a member by BSA ID, or by first + last name and birthdate (YYYY-MM-DD). */
   lookupMember: a
     .query()

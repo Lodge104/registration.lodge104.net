@@ -20,6 +20,14 @@ import {
 import { signLookupToken, verifyLookupToken } from './lookup-token';
 import { signWalletLink, type WalletKind } from './wallet-link';
 import { buildRosterIndex, createRosterCache, rosterKey, type RosterItem } from './roster';
+import {
+  WalletVerificationError,
+  familyNameCandidates,
+  givenNameCandidates,
+  isWalletIdEnabled,
+  isWalletProvider,
+  verifyWalletResponse,
+} from './wallet-verify';
 
 /*
  * Single Lambda behind three AppSync operations:
@@ -64,6 +72,7 @@ const {
   WALLET_LINK_SECRET_ARN,
   WALLET_SERVICE_URL,
   SIDE_EFFECTS_ENABLED,
+  WALLET_ID_ENABLED,
   EVENT_ATTENDEES_TABLE_NAME = 'lodge104-event_attendees',
   EVENT_ATTENDEES_MEMBER_INDEX = 'BsaPersonId-index',
   REGISTRATION_LOOKUP_TIMEOUT_MS = '6000',
@@ -214,16 +223,48 @@ interface EventLinkArgs {
   eventId: string;
 }
 
-type OperationArgs = LookupArgs | InviteArgs | EventListArgs | EventLinkArgs | WalletLinkArgs;
+interface WalletRequestArgs {
+  platform: string;
+}
+
+interface WalletVerifyArgs {
+  platform: string;
+  nonce: string;
+  response: string;
+}
+
+export interface WalletRequestResult {
+  success: boolean;
+  message: string;
+  /** JSON for navigator.credentials.get({ digital: ... }). */
+  requestJson: string | null;
+  nonce: string | null;
+}
+
+type OperationArgs =
+  | LookupArgs
+  | InviteArgs
+  | EventListArgs
+  | EventLinkArgs
+  | WalletLinkArgs
+  | WalletRequestArgs
+  | WalletVerifyArgs;
 type OperationResult =
-  LookupResult | InviteResult | EventListResult | EventLinkResult | WalletLinkResult;
+  | LookupResult
+  | InviteResult
+  | EventListResult
+  | EventLinkResult
+  | WalletLinkResult
+  | WalletRequestResult;
 
 type FieldName =
   | 'lookupMember'
   | 'sendPortalInvite'
   | 'listEvents'
   | 'requestEventRegistrationLink'
-  | 'requestWalletLink';
+  | 'requestWalletLink'
+  | 'createWalletRequest'
+  | 'verifyWalletCredential';
 
 /**
  * Amplify Data's generated resolver invokes the function with a flat payload
@@ -255,6 +296,10 @@ export const handler = async (event: ResolverEvent<OperationArgs>): Promise<Oper
       return requestEventRegistrationLink(args as EventLinkArgs);
     case 'requestWalletLink':
       return requestWalletLink(args as WalletLinkArgs);
+    case 'createWalletRequest':
+      return createWalletRequest(args as WalletRequestArgs);
+    case 'verifyWalletCredential':
+      return verifyWalletCredential(args as WalletVerifyArgs);
     default:
       throw new Error(`Unsupported field: ${String(field)}`);
   }
@@ -283,6 +328,55 @@ export async function lookupMember(args: LookupArgs, now = new Date()): Promise<
     lookupToken: signLookupToken(bsaPersonId, now, await getTokenKey()),
     duesCurrent: duesStatus(member, now, DUES_TIMEZONE).current,
   };
+}
+
+// ---------------------------------------------------------------------------
+// Wallet mobile-ID (see wallet-verify.ts). Disabled unless WALLET_ID_ENABLED=true.
+// ---------------------------------------------------------------------------
+
+export async function createWalletRequest(args: WalletRequestArgs): Promise<WalletRequestResult> {
+  if (!isWalletIdEnabled(WALLET_ID_ENABLED) || !isWalletProvider(args.platform)) {
+    return {
+      success: false,
+      message: 'Wallet verification is not available.',
+      requestJson: null,
+      nonce: null,
+    };
+  }
+  // TODO(#2): build the signed org-iso-mdoc request with a per-request HPKE key.
+  return {
+    success: false,
+    message: 'Wallet verification is not available yet.',
+    requestJson: null,
+    nonce: null,
+  };
+}
+
+export async function verifyWalletCredential(
+  args: WalletVerifyArgs,
+  now = new Date(),
+): Promise<LookupResult> {
+  if (!isWalletIdEnabled(WALLET_ID_ENABLED) || !isWalletProvider(args.platform)) {
+    return notFound('NOT_FOUND');
+  }
+  let identity;
+  try {
+    identity = await verifyWalletResponse(args.platform, args.nonce, args.response);
+  } catch (err) {
+    if (err instanceof WalletVerificationError) return notFound('NOT_FOUND');
+    throw err;
+  }
+  // Try spelling variants; stop at the first that matches exactly one person.
+  for (const firstName of givenNameCandidates(identity.givenName)) {
+    for (const lastName of familyNameCandidates(identity.familyName)) {
+      const result = await lookupMember(
+        { firstName, lastName, birthDate: identity.birthDate },
+        now,
+      );
+      if (result.status !== 'NOT_FOUND') return result;
+    }
+  }
+  return notFound('NOT_FOUND');
 }
 
 async function findMembers(args: LookupArgs): Promise<MemberRecord[]> {

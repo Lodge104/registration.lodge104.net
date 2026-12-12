@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { ApiService } from '../../api.service';
+import { ApiService, type MemberLookup } from '../../api.service';
 import { MemberSession } from '../../member-session';
 import { CONTACT_EMAIL } from '../../site-config';
 
@@ -11,6 +11,21 @@ const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', '
 const MIN_BIRTH_YEAR = 1927;
 /** Youngest selectable birth year offset: every age can look up by name. */
 const MIN_AGE_OFFSET = 0;
+
+/** iPhone, iPad and Mac (Safari) use Apple Wallet; other browsers use the OS default wallet. */
+function detectPlatform(): 'APPLE' | 'OTHER' {
+  if (typeof navigator === 'undefined') return 'OTHER';
+  const ua = navigator.userAgent;
+  const touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1; // iPadOS
+  return /iPhone|iPad|iPod/.test(ua) ||
+    touchMac ||
+    (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua))
+    ? 'APPLE'
+    : 'OTHER';
+}
+
+/** The wallet flow can't run (server says unavailable, or no credential returned). */
+class WalletUnavailable extends Error {}
 
 @Component({
   selector: 'app-start',
@@ -70,14 +85,49 @@ export class Start {
   }
 
   private async lookup(args: Parameters<ApiService['lookupMember']>[0]): Promise<void> {
+    await this.run(() => this.api.lookupMember(args), 'lookupMember');
+  }
+
+  /** True when the browser supports the W3C Digital Credentials API. */
+  protected readonly walletSupported =
+    typeof window !== 'undefined' && 'DigitalCredential' in window;
+
+  /** Apple devices get Apple's wallet; everything else gets the platform's default wallet. */
+  protected readonly platform: 'APPLE' | 'OTHER' = detectPlatform();
+  protected readonly walletLabel =
+    this.platform === 'APPLE' ? 'Verify with Apple Wallet' : 'Verify with Google Wallet';
+
+  protected async verifyWithWallet(): Promise<void> {
+    const platform = this.platform;
+    // Must start inside the click handler (user gesture).
+    await this.run(async () => {
+      const request = await this.api.createWalletRequest(platform);
+      if (!request.success || !request.requestJson || !request.nonce) {
+        throw new WalletUnavailable(request.message);
+      }
+      const nonce = request.nonce;
+      const credential = (await navigator.credentials.get({
+        digital: JSON.parse(request.requestJson),
+        // eslint-disable-next-line @typescript-eslint/no-explicit-any
+      } as any)) as { data?: unknown } | null;
+      const data = credential?.data;
+      if (!data) throw new WalletUnavailable('No credential was returned.');
+      const response = typeof data === 'string' ? data : JSON.stringify(data);
+      return this.api.verifyWalletCredential(platform, nonce, response);
+    }, 'wallet');
+  }
+
+  private async run(fetch: () => Promise<MemberLookup>, label: string): Promise<void> {
     this.notice.set(null);
     this.loading.set(true);
     try {
-      const result = await this.api.lookupMember(args);
+      const result = await fetch();
 
       if (result.status !== 'FOUND' || !result.lookupToken) {
         this.notice.set(
-          `We could not find a matching record. Please email ${CONTACT_EMAIL} for help.`,
+          label === 'wallet'
+            ? `We couldn't match your ID. Please enter your details manually, or email ${CONTACT_EMAIL} for help.`
+            : `We could not find a matching record. Please email ${CONTACT_EMAIL} for help.`,
         );
         return;
       }
@@ -93,9 +143,14 @@ export class Start {
       );
       await this.router?.navigateByUrl('/events');
     } catch (err) {
-      console.error('lookupMember failed', err);
+      if (err instanceof DOMException && ['NotAllowedError', 'AbortError'].includes(err.name)) {
+        return; // the user cancelled the wallet prompt
+      }
+      console.error(`${label} failed`, err);
       this.notice.set(
-        `Something went wrong while looking you up. Please try again, or email ${CONTACT_EMAIL}.`,
+        err instanceof WalletUnavailable
+          ? 'Wallet verification is not available right now. Please enter your details manually.'
+          : `Something went wrong while looking you up. Please try again, or email ${CONTACT_EMAIL}.`,
       );
     } finally {
       this.loading.set(false);

@@ -145,6 +145,17 @@
           {{ loading() ? 'Looking you up…' : 'Continue' }}
         </button>
       </div>
+      @if (walletSupported) {
+      <div class="divider my-0">or</div>
+      <div class="flex justify-center">
+        <button type="button" class="btn btn-outline" [disabled]="loading()" (click)="verifyWithWallet()">
+          {{ walletLabel }}
+        </button>
+      </div>
+      <p class="text-base-content/60 text-center text-sm">
+        Shares only your name and birthdate from your mobile ID. Nothing is stored.
+      </p>
+      }
     </div>
   </form>
 </div>

@@ -67,6 +67,13 @@ export interface WalletLinkResult {
   url: string | null;
 }
 
+export interface WalletRequestResult {
+  success: boolean;
+  message: string;
+  requestJson: string | null;
+  nonce: string | null;
+}
+
 export interface LookupArgs {
   bsaId?: string;
   firstName?: string;
@@ -90,6 +97,26 @@ export class ApiService {
 
   async lookupMember(args: LookupArgs): Promise<MemberLookup> {
     const { data, errors } = await this.client.queries.lookupMember(args);
+    if (errors?.length || !data) throw new Error(describe(errors));
+    return data as MemberLookup;
+  }
+
+  async createWalletRequest(platform: 'APPLE' | 'OTHER'): Promise<WalletRequestResult> {
+    const { data, errors } = await this.client.queries.createWalletRequest({ platform });
+    if (errors?.length || !data) throw new Error(describe(errors));
+    return data as WalletRequestResult;
+  }
+
+  async verifyWalletCredential(
+    platform: 'APPLE' | 'OTHER',
+    nonce: string,
+    response: string,
+  ): Promise<MemberLookup> {
+    const { data, errors } = await this.client.queries.verifyWalletCredential({
+      platform,
+      nonce,
+      response,
+    });
     if (errors?.length || !data) throw new Error(describe(errors));
     return data as MemberLookup;
   }
