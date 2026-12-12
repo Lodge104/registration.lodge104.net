@@ -13,6 +13,34 @@
 </div>
 }
 
+@if (walletSupported && walletEnabled()) {
+<!-- Option 0: Mobile ID from a digital wallet -->
+<div class="card border-base-300 bg-base-200 border" data-testid="wallet-section">
+  <div class="card-body items-center gap-4">
+    <p class="text-base-content/60 text-center text-[30px] leading-tight">Mobile ID</p>
+    @if (platform === 'APPLE') {
+    <!-- Apple's own "Verify Identity with Apple Wallet" artwork. -->
+    <button type="button"
+      class="cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+      data-testid="wallet-button" aria-label="Verify identity with Apple Wallet" [disabled]="loading()"
+      (click)="verifyWithWallet()">
+      <img src="wallet/verify-identity-with-apple-wallet.png" alt="" class="h-12 w-auto" />
+    </button>
+    } @else {
+    <button type="button" class="btn btn-outline" data-testid="wallet-button" [disabled]="loading()"
+      (click)="verifyWithWallet()">
+      {{ walletLabel }}
+    </button>
+    }
+    <p class="text-base-content/60 text-center text-sm">
+      Shares only your name and birthdate from your mobile ID. Nothing is stored.
+    </p>
+  </div>
+</div>
+
+<div class="divider mx-auto my-6 w-full max-w-md" data-testid="wallet-divider">or</div>
+}
+
 <div class="grid gap-6 md:grid-cols-2">
   <!-- Option 1: Scouting Member ID -->
   <form class="card border-base-300 bg-base-200 border" [formGroup]="bsaIdForm" (ngSubmit)="verifyBsaId()" novalidate>
@@ -103,26 +131,3 @@
     </div>
   </form>
 </div>
-
-@if (walletSupported && walletEnabled()) {
-<div class="mt-6 flex flex-col items-center gap-3" data-testid="wallet-section">
-  <div class="divider w-full max-w-md">or</div>
-  @if (platform === 'APPLE') {
-  <!-- Apple's own "Verify Identity with Apple Wallet" artwork. -->
-  <button type="button"
-    class="cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-    data-testid="wallet-button" aria-label="Verify identity with Apple Wallet" [disabled]="loading()"
-    (click)="verifyWithWallet()">
-    <img src="wallet/verify-identity-with-apple-wallet.png" alt="" class="h-12 w-auto" />
-  </button>
-  } @else {
-  <button type="button" class="btn btn-outline" data-testid="wallet-button" [disabled]="loading()"
-    (click)="verifyWithWallet()">
-    {{ walletLabel }}
-  </button>
-  }
-  <p class="text-base-content/60 text-center text-sm">
-    Shares only your name and birthdate from your mobile ID. Nothing is stored.
-  </p>
-</div>
-}
