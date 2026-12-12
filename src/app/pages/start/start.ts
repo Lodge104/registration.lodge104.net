@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { ApiService, type MemberLookup } from '../../api.service';
+import { ApiService, type MemberLookup, type WalletPlatform } from '../../api.service';
 import { MemberSession } from '../../member-session';
 import { CONTACT_EMAIL } from '../../site-config';
 
@@ -12,17 +12,27 @@ const MIN_BIRTH_YEAR = 1927;
 /** Youngest selectable birth year offset: every age can look up by name. */
 const MIN_AGE_OFFSET = 0;
 
-/** iPhone, iPad and Mac (Safari) use Apple Wallet; other browsers use the OS default wallet. */
-function detectPlatform(): 'APPLE' | 'OTHER' {
-  if (typeof navigator === 'undefined') return 'OTHER';
+/** iPhone/iPad/Safari -> Apple Wallet; Samsung devices/browser -> Samsung Wallet; else Google. */
+function detectPlatform(): WalletPlatform {
+  if (typeof navigator === 'undefined') return 'GOOGLE';
   const ua = navigator.userAgent;
   const touchMac = /Macintosh/.test(ua) && navigator.maxTouchPoints > 1; // iPadOS
-  return /iPhone|iPad|iPod/.test(ua) ||
+  if (
+    /iPhone|iPad|iPod/.test(ua) ||
     touchMac ||
     (/Macintosh/.test(ua) && /Safari/.test(ua) && !/Chrome|Chromium|Edg/.test(ua))
-    ? 'APPLE'
-    : 'OTHER';
+  ) {
+    return 'APPLE';
+  }
+  if (/SamsungBrowser|\bSM-[A-Z0-9]+/.test(ua)) return 'SAMSUNG';
+  return 'GOOGLE';
 }
+
+const WALLET_LABELS: Record<WalletPlatform, string> = {
+  APPLE: 'Verify with Apple Wallet',
+  GOOGLE: 'Verify with Google Wallet',
+  SAMSUNG: 'Verify with Samsung Wallet',
+};
 
 /** The wallet flow can't run (server says unavailable, or no credential returned). */
 class WalletUnavailable extends Error {}
@@ -92,10 +102,27 @@ export class Start {
   protected readonly walletSupported =
     typeof window !== 'undefined' && 'DigitalCredential' in window;
 
-  /** Apple devices get Apple's wallet; everything else gets the platform's default wallet. */
-  protected readonly platform: 'APPLE' | 'OTHER' = detectPlatform();
-  protected readonly walletLabel =
-    this.platform === 'APPLE' ? 'Verify with Apple Wallet' : 'Verify with Google Wallet';
+  /** Apple devices get Apple's wallet; Samsung devices Samsung's; everything else Google's. */
+  protected readonly platform: WalletPlatform = detectPlatform();
+  protected readonly walletLabel = WALLET_LABELS[this.platform];
+
+  /** Whether this device's wallet is switched on server-side (per-wallet feature flag). */
+  protected readonly walletEnabled = signal(false);
+
+  constructor() {
+    if (this.walletSupported) void this.loadWalletAvailability();
+  }
+
+  private async loadWalletAvailability(): Promise<void> {
+    try {
+      const flags = await this.api.walletAvailability();
+      this.walletEnabled.set(
+        { APPLE: flags.apple, GOOGLE: flags.google, SAMSUNG: flags.samsung }[this.platform],
+      );
+    } catch (err) {
+      console.error('walletAvailability failed', err); // keep the button hidden
+    }
+  }
 
   protected async verifyWithWallet(): Promise<void> {
     const platform = this.platform;

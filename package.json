@@ -23,7 +23,12 @@
     "@angular/forms": "^22.3.0",
     "@angular/platform-browser": "^22.3.0",
     "@angular/router": "^22.3.0",
+    "@noble/curves": "^2.5.0",
+    "@noble/hashes": "^2.5.0",
+    "@owf/mdoc": "^0.11.0",
+    "@peculiar/x509": "^3.1.0",
     "aws-amplify": "^6.22.2",
+    "hpke": "^1.1.10",
     "passkit-generator": "^3.7.1",
     "rxjs": "~7.8.0",
     "tslib": "^2.3.0"

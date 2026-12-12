@@ -1,12 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import {
-  WalletVerificationError,
   familyNameCandidates,
   givenNameCandidates,
-  isWalletIdEnabled,
+  isWalletEnabled,
   isWalletProvider,
   normalizeBirthDate,
-  verifyWalletResponse,
 } from './wallet-verify';
 
 describe('wallet-verify', () => {
@@ -30,16 +28,13 @@ describe('wallet-verify', () => {
 
   it('validates providers and the feature flag', () => {
     expect(isWalletProvider('APPLE')).toBe(true);
-    expect(isWalletProvider('OTHER')).toBe(true);
-    expect(isWalletProvider('GOOGLE')).toBe(false);
+    expect(isWalletProvider('GOOGLE')).toBe(true);
+    expect(isWalletProvider('SAMSUNG')).toBe(true);
+    expect(isWalletProvider('OTHER')).toBe(false);
     expect(isWalletProvider('other')).toBe(false);
-    expect(isWalletIdEnabled('true')).toBe(true);
-    expect(isWalletIdEnabled(undefined)).toBe(false);
-  });
-
-  it('fails closed until mdoc verification is implemented', async () => {
-    await expect(verifyWalletResponse('APPLE', 'nonce', 'data')).rejects.toBeInstanceOf(
-      WalletVerificationError,
-    );
+    const flags = { APPLE: 'true', GOOGLE: 'false', SAMSUNG: undefined };
+    expect(isWalletEnabled('APPLE', flags)).toBe(true);
+    expect(isWalletEnabled('GOOGLE', flags)).toBe(false);
+    expect(isWalletEnabled('SAMSUNG', flags)).toBe(false);
   });
 });

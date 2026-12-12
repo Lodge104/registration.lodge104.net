@@ -22,12 +22,16 @@ import { signWalletLink, type WalletKind } from './wallet-link';
 import { buildRosterIndex, createRosterCache, rosterKey, type RosterItem } from './roster';
 import {
   WalletVerificationError,
+  buildWalletRequest,
   familyNameCandidates,
   givenNameCandidates,
-  isWalletIdEnabled,
+  isWalletEnabled,
   isWalletProvider,
+  readerFromPem,
   verifyWalletResponse,
 } from './wallet-verify';
+import { certificatesFromPem } from './wallet-crypto';
+import { openWalletState, sealWalletState } from './wallet-state';
 
 /*
  * Single Lambda behind three AppSync operations:
@@ -71,8 +75,12 @@ const {
   LOOKUP_TOKEN_SECRET_ARN,
   WALLET_LINK_SECRET_ARN,
   WALLET_SERVICE_URL,
+  WALLET_ID_SECRET_PREFIX = 'lodge104/registration/wallet-id',
+  WALLET_ORIGIN = 'https://registration.lodge104.net',
   SIDE_EFFECTS_ENABLED,
-  WALLET_ID_ENABLED,
+  WALLET_APPLE_ENABLED,
+  WALLET_GOOGLE_ENABLED,
+  WALLET_SAMSUNG_ENABLED,
   EVENT_ATTENDEES_TABLE_NAME = 'lodge104-event_attendees',
   EVENT_ATTENDEES_MEMBER_INDEX = 'BsaPersonId-index',
   REGISTRATION_LOOKUP_TIMEOUT_MS = '6000',
@@ -255,7 +263,8 @@ type OperationResult =
   | EventListResult
   | EventLinkResult
   | WalletLinkResult
-  | WalletRequestResult;
+  | WalletRequestResult
+  | WalletAvailabilityResult;
 
 type FieldName =
   | 'lookupMember'
@@ -264,7 +273,8 @@ type FieldName =
   | 'requestEventRegistrationLink'
   | 'requestWalletLink'
   | 'createWalletRequest'
-  | 'verifyWalletCredential';
+  | 'verifyWalletCredential'
+  | 'walletAvailability';
 
 /**
  * Amplify Data's generated resolver invokes the function with a flat payload
@@ -300,6 +310,8 @@ export const handler = async (event: ResolverEvent<OperationArgs>): Promise<Oper
       return createWalletRequest(args as WalletRequestArgs);
     case 'verifyWalletCredential':
       return verifyWalletCredential(args as WalletVerifyArgs);
+    case 'walletAvailability':
+      return walletAvailability();
     default:
       throw new Error(`Unsupported field: ${String(field)}`);
   }
@@ -331,40 +343,131 @@ export async function lookupMember(args: LookupArgs, now = new Date()): Promise<
 }
 
 // ---------------------------------------------------------------------------
-// Wallet mobile-ID (see wallet-verify.ts). Disabled unless WALLET_ID_ENABLED=true.
+// Wallet mobile-ID (see wallet-verify.ts). Each wallet has its own flag
+// (WALLET_APPLE_ENABLED / WALLET_GOOGLE_ENABLED / WALLET_SAMSUNG_ENABLED).
 // ---------------------------------------------------------------------------
 
-export async function createWalletRequest(args: WalletRequestArgs): Promise<WalletRequestResult> {
-  if (!isWalletIdEnabled(WALLET_ID_ENABLED) || !isWalletProvider(args.platform)) {
-    return {
-      success: false,
-      message: 'Wallet verification is not available.',
-      requestJson: null,
-      nonce: null,
-    };
-  }
-  // TODO(#2): build the signed org-iso-mdoc request with a per-request HPKE key.
+const walletFlags = {
+  APPLE: WALLET_APPLE_ENABLED,
+  GOOGLE: WALLET_GOOGLE_ENABLED,
+  SAMSUNG: WALLET_SAMSUNG_ENABLED,
+};
+
+export interface WalletAvailabilityResult {
+  apple: boolean;
+  google: boolean;
+  samsung: boolean;
+}
+
+/** Which wallet buttons the start page may show. */
+export async function walletAvailability(): Promise<WalletAvailabilityResult> {
   return {
+    apple: isWalletEnabled('APPLE', walletFlags),
+    google: isWalletEnabled('GOOGLE', walletFlags),
+    samsung: isWalletEnabled('SAMSUNG', walletFlags),
+  };
+}
+
+export async function createWalletRequest(
+  args: WalletRequestArgs,
+  now = new Date(),
+): Promise<WalletRequestResult> {
+  const unavailable = (message: string): WalletRequestResult => ({
     success: false,
-    message: 'Wallet verification is not available yet.',
+    message,
     requestJson: null,
     nonce: null,
-  };
+  });
+  if (!isWalletProvider(args.platform) || !isWalletEnabled(args.platform, walletFlags)) {
+    return unavailable('Wallet verification is not available.');
+  }
+  try {
+    // Apple only answers signed (reader-authenticated) requests; the others work unsigned.
+    const reader =
+      args.platform === 'APPLE'
+        ? readerFromPem(
+            await walletSecret(`${args.platform.toLowerCase()}/reader-certificate`),
+            await walletSecret(`${args.platform.toLowerCase()}/reader-private-key`),
+          )
+        : undefined;
+    if (args.platform === 'APPLE' && !reader) {
+      return unavailable('Wallet verification is not available yet.');
+    }
+    const built = await buildWalletRequest({ origin: WALLET_ORIGIN, reader });
+    const state = sealWalletState(
+      {
+        k: built.recipientJwk,
+        e: built.encryptionInfo,
+        o: WALLET_ORIGIN,
+        p: args.platform,
+        t: now.getTime(),
+      },
+      Buffer.from(await requiredWalletSecret('request-state-key'), 'utf8'),
+    );
+    return { success: true, message: 'OK', requestJson: built.requestJson, nonce: state };
+  } catch (err) {
+    console.error('createWalletRequest failed', err instanceof Error ? err.name : 'error');
+    return unavailable('Wallet verification is not available right now.');
+  }
+}
+
+/** A wallet secret by its name under WALLET_ID_SECRET_PREFIX; cached per container. */
+const walletSecretCache = new Map<string, Promise<string | undefined>>();
+function walletSecret(name: string): Promise<string | undefined> {
+  let cached = walletSecretCache.get(name);
+  if (!cached) {
+    cached = secrets
+      .send(new GetSecretValueCommand({ SecretId: `${WALLET_ID_SECRET_PREFIX}/${name}` }))
+      .then((r) => r.SecretString)
+      .catch((err: unknown) => {
+        walletSecretCache.delete(name); // don't cache a failure
+        throw err;
+      });
+    walletSecretCache.set(name, cached);
+  }
+  return cached;
+}
+
+async function requiredWalletSecret(name: string): Promise<string> {
+  const value = await walletSecret(name);
+  if (!value) throw new Error(`Wallet secret ${name} has no value`);
+  return value;
+}
+
+/** Tests only. */
+export function clearWalletSecretCacheForTesting(): void {
+  walletSecretCache.clear();
 }
 
 export async function verifyWalletCredential(
   args: WalletVerifyArgs,
   now = new Date(),
 ): Promise<LookupResult> {
-  if (!isWalletIdEnabled(WALLET_ID_ENABLED) || !isWalletProvider(args.platform)) {
+  if (!isWalletProvider(args.platform) || !isWalletEnabled(args.platform, walletFlags)) {
     return notFound('NOT_FOUND');
   }
   let identity;
   try {
-    identity = await verifyWalletResponse(args.platform, args.nonce, args.response);
+    // `nonce` is the sealed request state from createWalletRequest.
+    const state = openWalletState(
+      args.nonce,
+      Buffer.from(await requiredWalletSecret('request-state-key'), 'utf8'),
+      now,
+    );
+    if (!state || state.p !== args.platform) return notFound('NOT_FOUND');
+    identity = await verifyWalletResponse({
+      response: args.response,
+      origin: state.o,
+      encryptionInfo: state.e,
+      recipientJwk: state.k,
+      trustedRoots: certificatesFromPem((await walletSecret('trust/iaca-roots')) ?? ''),
+      now,
+    });
   } catch (err) {
-    if (err instanceof WalletVerificationError) return notFound('NOT_FOUND');
-    throw err;
+    if (!(err instanceof WalletVerificationError)) {
+      console.error('verifyWalletCredential failed', err instanceof Error ? err.name : 'error');
+    }
+    return notFound('NOT_FOUND');
   }
   // Try spelling variants; stop at the first that matches exactly one person.
   for (const firstName of givenNameCandidates(identity.givenName)) {

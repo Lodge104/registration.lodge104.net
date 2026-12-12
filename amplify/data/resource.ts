@@ -82,12 +82,25 @@ const schema = a.schema({
     url: a.string(),
   }),
 
+  WalletAvailabilityResult: a.customType({
+    apple: a.boolean().required(),
+    google: a.boolean().required(),
+    samsung: a.boolean().required(),
+  }),
+
   WalletRequestResult: a.customType({
     success: a.boolean().required(),
     message: a.string().required(),
     requestJson: a.string(),
     nonce: a.string(),
   }),
+
+  /** Which wallet mobile-ID buttons are turned on (per-wallet feature flags). */
+  walletAvailability: a
+    .query()
+    .returns(a.ref('WalletAvailabilityResult'))
+    .handler(a.handler.function(registrationApi))
+    .authorization((allow) => [allow.publicApiKey()]),
 
   /** Builds a mobile-ID (mDL) request for the Digital Credentials API. */
   createWalletRequest: a

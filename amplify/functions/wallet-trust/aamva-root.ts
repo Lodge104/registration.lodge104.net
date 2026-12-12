@@ -1,0 +1,24 @@
+/**
+ * AAMVA's DTS Root CA, pinned. The VICAL is only trusted if its signer chains
+ * to this certificate, so a compromise of the download site alone is not enough
+ * to change which issuers we trust. Source: https://vical.dts.aamva.org/trustcertificates
+ * ("CA Root Certificate"). Valid until 2043-03-31.
+ */
+export const AAMVA_DTS_ROOT_SHA256 =
+  '3B:54:56:14:BE:42:EF:01:8B:1C:10:50:EB:CE:9B:96:FA:33:EC:EC:0C:71:15:B8:E7:06:64:C6:45:4C:51:04';
+
+export const AAMVA_DTS_ROOT_PEM = `-----BEGIN CERTIFICATE-----
+MIICWzCCAgCgAwIBAgIQbYg4BpHJHzHJjbvxvhzN9zAKBggqhkjOPQQDAjCBjDEL
+MAkGA1UEBhMCVVMxPTA7BgNVBAoTNEFtZXJpY2FuIEFzc29jaWF0aW9uIG9mIE1v
+dG9yIFZlaGljbGUgQWRtaW5pc3RyYXRvcnMxIjAgBgNVBAsTGUNlcnRpZmljYXRp
+b24gQXV0aG9yaXRpZXMxGjAYBgNVBAMTEUFBTVZBIERUUyBSb290IENBMB4XDTIz
+MDMzMTE2MTc1OVoXDTQzMDMzMTE2NDc1OVowgYwxCzAJBgNVBAYTAlVTMT0wOwYD
+VQQKEzRBbWVyaWNhbiBBc3NvY2lhdGlvbiBvZiBNb3RvciBWZWhpY2xlIEFkbWlu
+aXN0cmF0b3JzMSIwIAYDVQQLExlDZXJ0aWZpY2F0aW9uIEF1dGhvcml0aWVzMRow
+GAYDVQQDExFBQU1WQSBEVFMgUm9vdCBDQTBZMBMGByqGSM49AgEGCCqGSM49AwEH
+A0IABLpbxvZdzKzdB1jEbn2Sa+0JxRToXWXSiC7BFdOD066cOB2uCj0nzfG9Hi+H
+NG+haOyDm4YWrFqq4Y901BYlE+ejQjBAMA4GA1UdDwEB/wQEAwIBhjAPBgNVHRMB
+Af8EBTADAQH/MB0GA1UdDgQWBBR0OplS3jWi3CClV/cLH4+7cYLCMjAKBggqhkjO
+PQQDAgNJADBGAiEA9P3WOrmlxcYcsXALEhysNJjPkt/xGW5iZf4w15fnO3ICIQD4
+fris6ryQGVDE3Nou7ddN9G8jMu2ptXDkbufXoAz/qg==
+-----END CERTIFICATE-----`;

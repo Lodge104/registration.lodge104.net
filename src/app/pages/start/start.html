@@ -145,7 +145,7 @@
           {{ loading() ? 'Looking you up…' : 'Continue' }}
         </button>
       </div>
-      @if (walletSupported) {
+      @if (walletSupported && walletEnabled()) {
       <div class="divider my-0">or</div>
       <div class="flex justify-center">
         <button type="button" class="btn btn-outline" [disabled]="loading()" (click)="verifyWithWallet()">

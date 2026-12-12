@@ -77,3 +77,10 @@ add.txt
 dueslink.txt
 registrationlink.txt
 resend.txt
+
+# Local wallet reader keys/certs (never commit)
+wallet-keys/
+*-reader.key
+*-reader.pem
+*-reader.csr
+*.cer

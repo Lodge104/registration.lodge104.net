@@ -12,6 +12,7 @@ import { CfnWebACL, CfnWebACLAssociation } from 'aws-cdk-lib/aws-wafv2';
 import { data } from './data/resource';
 import { registrationApi } from './functions/registration-api/resource';
 import { walletService, walletUpdater } from './functions/wallet/resource';
+import { walletTrustRefresher } from './functions/wallet-trust/resource';
 
 /**
  * Amplify Gen2 backend definition.
@@ -26,6 +27,7 @@ const backend = defineBackend({
   registrationApi,
   walletService,
   walletUpdater,
+  walletTrustRefresher,
 });
 
 const lambda = backend.registrationApi.resources.lambda;
@@ -45,6 +47,39 @@ const deploymentType = backend.stack.node.tryGetContext('amplify-backend-type') 
   'branch' | 'sandbox' | 'standalone' | undefined;
 const sideEffectsEnabled = deploymentType === 'branch';
 backend.registrationApi.addEnvironment('SIDE_EFFECTS_ENABLED', String(sideEffectsEnabled));
+
+// Wallet mobile-ID feature flags, one per wallet. Defaults: Apple on, Google and
+// Samsung off. Override any of them by setting WALLET_APPLE_ENABLED,
+// WALLET_GOOGLE_ENABLED or WALLET_SAMSUNG_ENABLED to "true" or "false" in the
+// Amplify console (Hosting > Environment variables) and redeploying.
+const walletFlagDefaults: Record<string, boolean> = {
+  WALLET_APPLE_ENABLED: true,
+  WALLET_GOOGLE_ENABLED: false,
+  WALLET_SAMSUNG_ENABLED: false,
+};
+for (const [flag, fallback] of Object.entries(walletFlagDefaults)) {
+  const value = process.env[flag] ?? String(fallback);
+  backend.registrationApi.addEnvironment(flag, value === 'true' ? 'true' : 'false');
+}
+
+// Wallet mobile-ID secrets (created empty by terraform/wallet-id, filled in by
+// hand). Read-only, and only the ones this function uses: the reader
+// certificate/key per wallet, the issuer trust roots and the request-state key.
+lambda.addToRolePolicy(
+  new PolicyStatement({
+    sid: 'ReadWalletIdSecrets',
+    actions: ['secretsmanager:GetSecretValue'],
+    resources: [
+      'apple/reader-certificate',
+      'apple/reader-private-key',
+      'trust/iaca-roots',
+      'request-state-key',
+    ].map(
+      (name) =>
+        `arn:aws:secretsmanager:${region}:${account}:secret:lodge104/registration/wallet-id/${name}-*`,
+    ),
+  }),
+);
 
 // ---------------------------------------------------------------------------
 // Existing, externally owned tables (read-only, referenced by ARN so Amplify
@@ -91,6 +126,24 @@ const lookupTokenKey = new Secret(lambdaStack, 'LookupTokenKey', {
 });
 lookupTokenKey.grantRead(lambda);
 backend.registrationApi.addEnvironment('LOOKUP_TOKEN_SECRET_ARN', lookupTokenKey.secretArn);
+
+// ---------------------------------------------------------------------------
+// Issuer trust-list refresher: daily, reads AAMVA's signed VICAL and rewrites the
+// `trust/iaca-roots` secret. It can touch only that one secret, and only branch
+// deployments may write (a personal sandbox must not change the live trust list).
+// ---------------------------------------------------------------------------
+const trustRefresherFn = backend.walletTrustRefresher.resources.lambda;
+trustRefresherFn.addToRolePolicy(
+  new PolicyStatement({
+    sid: 'RefreshIssuerTrustList',
+    actions: ['secretsmanager:GetSecretValue', 'secretsmanager:PutSecretValue'],
+    resources: [
+      `arn:aws:secretsmanager:${region}:${account}:secret:lodge104/registration/wallet-id/trust/iaca-roots-*`,
+    ],
+  }),
+);
+backend.walletTrustRefresher.addEnvironment('WRITE_ENABLED', String(sideEffectsEnabled));
+backend.walletTrustRefresher.resources.cfnResources.cfnFunction.reservedConcurrentExecutions = 1;
 
 // ---------------------------------------------------------------------------
 // Abuse controls

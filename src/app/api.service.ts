@@ -67,6 +67,14 @@ export interface WalletLinkResult {
   url: string | null;
 }
 
+export interface WalletAvailability {
+  apple: boolean;
+  google: boolean;
+  samsung: boolean;
+}
+
+export type WalletPlatform = 'APPLE' | 'GOOGLE' | 'SAMSUNG';
+
 export interface WalletRequestResult {
   success: boolean;
   message: string;
@@ -101,14 +109,20 @@ export class ApiService {
     return data as MemberLookup;
   }
 
-  async createWalletRequest(platform: 'APPLE' | 'OTHER'): Promise<WalletRequestResult> {
+  async walletAvailability(): Promise<WalletAvailability> {
+    const { data, errors } = await this.client.queries.walletAvailability();
+    if (errors?.length || !data) throw new Error(describe(errors));
+    return data as WalletAvailability;
+  }
+
+  async createWalletRequest(platform: WalletPlatform): Promise<WalletRequestResult> {
     const { data, errors } = await this.client.queries.createWalletRequest({ platform });
     if (errors?.length || !data) throw new Error(describe(errors));
     return data as WalletRequestResult;
   }
 
   async verifyWalletCredential(
-    platform: 'APPLE' | 'OTHER',
+    platform: WalletPlatform,
     nonce: string,
     response: string,
   ): Promise<MemberLookup> {
