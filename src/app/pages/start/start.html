@@ -8,38 +8,25 @@
 </p>
 
 @if (notice(); as message) {
-  <div role="alert" class="alert alert-error alert-soft mb-6">
-    <span>{{ message }}</span>
-  </div>
+<div role="alert" class="alert alert-error alert-soft mb-6">
+  <span>{{ message }}</span>
+</div>
 }
 
 <div class="grid gap-6 md:grid-cols-2">
   <!-- Option 1: Scouting Member ID -->
-  <form
-    class="card border-base-300 bg-base-200 border"
-    [formGroup]="bsaIdForm"
-    (ngSubmit)="verifyBsaId()"
-    novalidate
-  >
+  <form class="card border-base-300 bg-base-200 border" [formGroup]="bsaIdForm" (ngSubmit)="verifyBsaId()" novalidate>
     <div class="card-body gap-4">
       <p class="text-base-content/60 text-center text-[30px] leading-tight">Scouting Member ID</p>
 
       <div>
         <label for="bsaID" class="mb-1 block font-bold">Scouting Member ID Number</label>
-        <input
-          id="bsaID"
-          type="text"
-          inputmode="numeric"
-          autocomplete="off"
-          formControlName="bsaID"
-          placeholder="Enter your Scouting Member ID"
-          class="input w-full"
-          [class.input-error]="invalid('bsaIdForm', 'bsaID')"
-          [attr.aria-invalid]="invalid('bsaIdForm', 'bsaID')"
-          aria-describedby="bsaID-help"
-        />
+        <input id="bsaID" type="text" inputmode="numeric" autocomplete="off" formControlName="bsaID"
+          placeholder="Enter your Scouting Member ID" class="input w-full"
+          [class.input-error]="invalid('bsaIdForm', 'bsaID')" [attr.aria-invalid]="invalid('bsaIdForm', 'bsaID')"
+          aria-describedby="bsaID-help" />
         @if (invalid('bsaIdForm', 'bsaID')) {
-          <p class="text-error mt-1">Please enter your Scouting Member ID (digits only).</p>
+        <p class="text-error mt-1">Please enter your Scouting Member ID (digits only).</p>
         }
         <p id="bsaID-help" class="text-base-content/60 mt-1">
           Your Scouting Member ID can be found on your Scouting America membership card.
@@ -55,89 +42,55 @@
   </form>
 
   <!-- Option 2: Name & Birthdate -->
-  <form
-    class="card border-base-300 bg-base-200 border"
-    [formGroup]="nameForm"
-    (ngSubmit)="verifyNameBirthdate()"
-    novalidate
-  >
+  <form class="card border-base-300 bg-base-200 border" [formGroup]="nameForm" (ngSubmit)="verifyNameBirthdate()"
+    novalidate>
     <div class="card-body gap-4">
       <p class="text-base-content/60 text-center text-[30px] leading-tight">Name &amp; Birthdate</p>
 
-      <div class="grid gap-4 md:grid-cols-2">
-        <div class="min-w-0">
-          <label for="firstName" class="mb-1 block font-bold">First Name</label>
-          <input
-            id="firstName"
-            type="text"
-            autocomplete="given-name"
-            formControlName="firstName"
-            placeholder="First name"
-            class="input w-full"
-            [class.input-error]="invalid('nameForm', 'firstName')"
-            [attr.aria-invalid]="invalid('nameForm', 'firstName')"
-          />
-        </div>
+      <div>
+        <label for="firstName" class="mb-1 block font-bold">First Name</label>
+        <input id="firstName" type="text" autocomplete="given-name" formControlName="firstName"
+          placeholder="Enter your first name" class="input w-full"
+          [class.input-error]="invalid('nameForm', 'firstName')"
+          [attr.aria-invalid]="invalid('nameForm', 'firstName')" />
+      </div>
 
-        <div class="min-w-0">
-          <label for="lastName" class="mb-1 block font-bold">Last Name</label>
-          <input
-            id="lastName"
-            type="text"
-            autocomplete="family-name"
-            formControlName="lastName"
-            placeholder="Last name"
-            class="input w-full"
-            [class.input-error]="invalid('nameForm', 'lastName')"
-            [attr.aria-invalid]="invalid('nameForm', 'lastName')"
-          />
-        </div>
+      <div>
+        <label for="lastName" class="mb-1 block font-bold">Last Name</label>
+        <input id="lastName" type="text" autocomplete="family-name" formControlName="lastName"
+          placeholder="Enter your last name" class="input w-full" [class.input-error]="invalid('nameForm', 'lastName')"
+          [attr.aria-invalid]="invalid('nameForm', 'lastName')" />
       </div>
 
       <fieldset>
         <legend class="mb-1 block font-bold">Birthdate</legend>
         <div class="flex flex-wrap gap-2">
-          <select
-            id="birthMonth"
-            formControlName="birthMonth"
-            aria-label="Birth month"
-            class="select w-auto"
-            [class.select-error]="invalid('nameForm', 'birthMonth')"
-          >
+          <select id="birthMonth" formControlName="birthMonth" aria-label="Birth month" class="select w-auto"
+            [class.select-error]="invalid('nameForm', 'birthMonth')">
             <option value="" disabled>Month</option>
             @for (m of months; track m.value) {
-              <option [value]="m.value">{{ m.label }}</option>
+            <option [value]="m.value">{{ m.label }}</option>
             }
           </select>
-          <select
-            id="birthDay"
-            formControlName="birthDay"
-            aria-label="Birth day"
-            class="select w-auto"
-            [class.select-error]="invalid('nameForm', 'birthDay')"
-          >
+          <select id="birthDay" formControlName="birthDay" aria-label="Birth day" class="select w-auto"
+            [class.select-error]="invalid('nameForm', 'birthDay')">
             <option value="" disabled>Day</option>
             @for (d of days; track d) {
-              <option [value]="d">{{ d }}</option>
+            <option [value]="d">{{ d }}</option>
             }
           </select>
-          <select
-            id="birthYear"
-            formControlName="birthYear"
-            aria-label="Birth year"
-            class="select w-auto"
-            [class.select-error]="invalid('nameForm', 'birthYear')"
-          >
+          <select id="birthYear" formControlName="birthYear" aria-label="Birth year" class="select w-auto"
+            [class.select-error]="invalid('nameForm', 'birthYear')">
             <option value="" disabled>Year</option>
             @for (y of years; track y) {
-              <option [value]="y">{{ y }}</option>
+            <option [value]="y">{{ y }}</option>
             }
           </select>
         </div>
       </fieldset>
 
       @if (nameSubmitted() && nameForm.invalid) {
-        <p class="text-error">Please enter your first name, last name and full birthdate.</p>
+      <p class="text-error">Please enter your first name, last name and full birthdate.</p>
       }
 
       <div class="card-actions justify-center">
@@ -145,37 +98,29 @@
           {{ loading() ? 'Looking you up…' : 'Continue' }}
         </button>
       </div>
-      @if (walletSupported && walletEnabled()) {
-        <div class="divider my-0">or</div>
-        <div class="flex justify-center">
-          @if (platform === 'APPLE') {
-            <!-- Apple's own "Verify Identity with Apple Wallet" artwork. -->
-            <button
-              type="button"
-              class="cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
-              data-testid="wallet-button"
-              aria-label="Verify identity with Apple Wallet"
-              [disabled]="loading()"
-              (click)="verifyWithWallet()"
-            >
-              <img src="wallet/verify-identity-with-apple-wallet.png" alt="" class="h-12 w-auto" />
-            </button>
-          } @else {
-            <button
-              type="button"
-              class="btn btn-outline"
-              data-testid="wallet-button"
-              [disabled]="loading()"
-              (click)="verifyWithWallet()"
-            >
-              {{ walletLabel }}
-            </button>
-          }
-        </div>
-        <p class="text-base-content/60 text-center text-sm">
-          Shares only your name and birthdate from your mobile ID. Nothing is stored.
-        </p>
-      }
     </div>
   </form>
 </div>
+
+@if (walletSupported && walletEnabled()) {
+<div class="mt-6 flex flex-col items-center gap-3" data-testid="wallet-section">
+  <div class="divider w-full max-w-md">or</div>
+  @if (platform === 'APPLE') {
+  <!-- Apple's own "Verify Identity with Apple Wallet" artwork. -->
+  <button type="button"
+    class="cursor-pointer rounded-lg focus-visible:outline-2 focus-visible:outline-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+    data-testid="wallet-button" aria-label="Verify identity with Apple Wallet" [disabled]="loading()"
+    (click)="verifyWithWallet()">
+    <img src="wallet/verify-identity-with-apple-wallet.png" alt="" class="h-12 w-auto" />
+  </button>
+  } @else {
+  <button type="button" class="btn btn-outline" data-testid="wallet-button" [disabled]="loading()"
+    (click)="verifyWithWallet()">
+    {{ walletLabel }}
+  </button>
+  }
+  <p class="text-base-content/60 text-center text-sm">
+    Shares only your name and birthdate from your mobile ID. Nothing is stored.
+  </p>
+</div>
+}
