@@ -64,32 +64,34 @@
     <div class="card-body gap-4">
       <p class="text-base-content/60 text-center text-[30px] leading-tight">Name &amp; Birthdate</p>
 
-      <div>
-        <label for="firstName" class="mb-1 block font-bold">First Name</label>
-        <input
-          id="firstName"
-          type="text"
-          autocomplete="given-name"
-          formControlName="firstName"
-          placeholder="Enter your first name"
-          class="input w-full"
-          [class.input-error]="invalid('nameForm', 'firstName')"
-          [attr.aria-invalid]="invalid('nameForm', 'firstName')"
-        />
-      </div>
+      <div class="grid gap-4 md:grid-cols-2">
+        <div class="min-w-0">
+          <label for="firstName" class="mb-1 block font-bold">First Name</label>
+          <input
+            id="firstName"
+            type="text"
+            autocomplete="given-name"
+            formControlName="firstName"
+            placeholder="First name"
+            class="input w-full"
+            [class.input-error]="invalid('nameForm', 'firstName')"
+            [attr.aria-invalid]="invalid('nameForm', 'firstName')"
+          />
+        </div>
 
-      <div>
-        <label for="lastName" class="mb-1 block font-bold">Last Name</label>
-        <input
-          id="lastName"
-          type="text"
-          autocomplete="family-name"
-          formControlName="lastName"
-          placeholder="Enter your last name"
-          class="input w-full"
-          [class.input-error]="invalid('nameForm', 'lastName')"
-          [attr.aria-invalid]="invalid('nameForm', 'lastName')"
-        />
+        <div class="min-w-0">
+          <label for="lastName" class="mb-1 block font-bold">Last Name</label>
+          <input
+            id="lastName"
+            type="text"
+            autocomplete="family-name"
+            formControlName="lastName"
+            placeholder="Last name"
+            class="input w-full"
+            [class.input-error]="invalid('nameForm', 'lastName')"
+            [attr.aria-invalid]="invalid('nameForm', 'lastName')"
+          />
+        </div>
       </div>
 
       <fieldset>
