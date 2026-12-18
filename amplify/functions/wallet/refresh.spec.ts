@@ -42,6 +42,14 @@ function memoryStore(initial?: Record<string, PassState>) {
 }
 
 describe('syncPassState', () => {
+  it('never reuses a change cursor, even for two changes in the same instant', async () => {
+    const { store } = memoryStore();
+    const a = await syncPassState(card(), store, t0);
+    const b = await syncPassState(card({ expires: '2027-12-31' }), store, t0);
+    const c = await syncPassState(card({ expires: '2028-12-31' }), store, t0);
+    expect(b.updatedAt).toBeGreaterThan(a.updatedAt);
+    expect(c.updatedAt).toBeGreaterThan(b.updatedAt);
+  });
   it('flags a pending Apple push when a download observes a changed card', async () => {
     const { store, data } = memoryStore();
     await syncPassState(card(), store, t0);
@@ -53,14 +61,14 @@ describe('syncPassState', () => {
     const { store } = memoryStore();
     expect((await syncPassState(card(), store, t0)).kind).toBe('created');
     const again = await syncPassState(card(), store, t1);
-    expect(again).toMatchObject({ kind: 'unchanged', updatedAt: Math.floor(t0.getTime() / 1000) });
+    expect(again).toMatchObject({ kind: 'unchanged', updatedAt: t0.getTime() });
   });
 
   it('reports a change, with a new timestamp, when what the card shows differs', async () => {
     const { store } = memoryStore();
     await syncPassState(card(), store, t0);
     const out = await syncPassState(card({ expires: '2027-12-31' }), store, t1);
-    expect(out).toEqual({ kind: 'changed', updatedAt: Math.floor(t1.getTime() / 1000) });
+    expect(out).toEqual({ kind: 'changed', updatedAt: t1.getTime() });
   });
 });
 

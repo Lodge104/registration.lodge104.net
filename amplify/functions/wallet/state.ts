@@ -39,6 +39,14 @@ export type SyncOutcome =
   /** The card differs from what was last issued: devices should be told. */
   | { kind: 'changed'; updatedAt: number };
 
+/**
+ * Next change cursor for a pass: wall-clock milliseconds, but always strictly greater
+ * than the previous value, so two distinct versions never share a cursor.
+ */
+export function nextRevision(previous: number | undefined, now: Date): number {
+  return Math.max(now.getTime(), (previous ?? 0) + 1);
+}
+
 export async function syncPassState(
   card: MembershipCard,
   store: PassStateStore,
@@ -49,7 +57,7 @@ export async function syncPassState(
   const previous = await store.load(serial);
   if (previous?.hash === hash) return { kind: 'unchanged', updatedAt: previous.updatedAt };
 
-  const updatedAt = Math.floor(now.getTime() / 1000);
+  const updatedAt = nextRevision(previous?.updatedAt, now);
   // A download only delivers the card to the downloader. If a card already existed,
   // other Apple devices still hold the old one, so flag a push for the updater.
   await store.save(serial, hash, updatedAt, { applePushPending: previous !== null });

@@ -1,5 +1,5 @@
 import { type MembershipCard, cardHash } from '../registration-api/membership-card';
-import type { PassStateStore } from './state';
+import { type PassStateStore, nextRevision } from './state';
 
 /**
  * Brings every issued pass in line with the member's current data and tells
@@ -52,7 +52,7 @@ export async function refreshMember(
     // Record the new version first (devices ask "what changed since?" after the
     // push), flagged as pending so a failed push is retried on the next refresh.
     if (hash !== previous.hash) {
-      await deps.state.save(serial, hash, Math.floor(now.getTime() / 1000), {
+      await deps.state.save(serial, hash, nextRevision(previous.updatedAt, now), {
         applePushPending: true,
       });
     }

@@ -66,7 +66,7 @@ const text = (status: number, body: string): WalletResponse => ({
   body,
 });
 const empty = (status: number): WalletResponse => ({ status });
-const httpDate = (epochSeconds: number) => new Date(epochSeconds * 1000).toUTCString();
+const httpDate = (revisionMs: number) => new Date(revisionMs).toUTCString();
 
 /** Opaque path segments only; anything else is rejected before touching storage. */
 const SEGMENT = /^[A-Za-z0-9._-]{1,128}$/;
@@ -147,7 +147,7 @@ async function applePassDownload(req: WalletRequest, deps: WalletDeps): Promise<
   if ('response' in found) return found.response;
   const now = deps.now();
   const outcome = await deps.syncState(found.card, now);
-  const pass = await deps.signApple(found.card, req.origin, new Date(outcome.updatedAt * 1000));
+  const pass = await deps.signApple(found.card, req.origin, new Date(outcome.updatedAt));
   return {
     status: 200,
     headers: {
@@ -259,7 +259,8 @@ async function latestPass(
   const ims = req.headers['if-modified-since'];
   if (ims) {
     const since = Math.floor(Date.parse(ims) / 1000);
-    if (Number.isFinite(since) && outcome.updatedAt <= since) return empty(304);
+    // HTTP dates have one-second resolution; compare at that granularity.
+    if (Number.isFinite(since) && Math.floor(outcome.updatedAt / 1000) <= since) return empty(304);
   }
   return {
     status: 200,
@@ -268,6 +269,6 @@ async function latestPass(
       'Last-Modified': httpDate(outcome.updatedAt),
       'Cache-Control': 'no-store',
     },
-    body: await deps.signApple(card, req.origin, new Date(outcome.updatedAt * 1000)),
+    body: await deps.signApple(card, req.origin, new Date(outcome.updatedAt)),
   };
 }
