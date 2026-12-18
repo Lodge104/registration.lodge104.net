@@ -579,6 +579,14 @@ async function loadBalances(
       reason: err instanceof Error ? err.message : 'unknown',
     });
   }
+  // Anything the live lookup didn't cover (history unavailable, or it had no
+  // reference for a registration) still gets the synced billing.
+  for (const event of eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered)) {
+    const id = Number(event.id);
+    if (!event.nationalEvent || !event.alreadyRegistered || balances.has(id)) continue;
+    const summary = mergeBilling(null, tableBilling.get(id));
+    if (summary) balances.set(id, summary);
+  }
   return balances;
 }
 
