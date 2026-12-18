@@ -1,5 +1,16 @@
 import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
-import { Component, OnInit, computed, inject, signal } from '@angular/core';
+import {
+  Component,
+  ElementRef,
+  Injector,
+  OnInit,
+  afterNextRender,
+  computed,
+  effect,
+  inject,
+  signal,
+  viewChild,
+} from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import {
@@ -32,7 +43,20 @@ export class Events implements OnInit {
   private readonly api = inject(ApiService);
   private readonly session = inject(MemberSession);
   private readonly router = inject(Router);
+  private readonly injector = inject(Injector);
+  private readonly inviteDialog = viewChild<ElementRef<HTMLElement>>('inviteDialog');
+  /** The control that opened the invite dialog, refocused when it closes. */
+  private inviteOpener: HTMLElement | null = null;
 
+  constructor() {
+    // Move focus into the dialog when it opens, and again when its content swaps
+    // (form -> confirmation) since the focused element is removed.
+    effect(() => {
+      if (!this.inviteOpen()) return;
+      this.inviteDone();
+      afterNextRender(() => this.focusInviteDialog(), { injector: this.injector });
+    });
+  }
   protected readonly contactEmail = CONTACT_EMAIL;
   protected readonly firstName = this.session.firstName;
   protected readonly action = this.session.action;
@@ -230,6 +254,8 @@ export class Events implements OnInit {
   }
 
   protected openInvite(): void {
+    const active = document.activeElement;
+    this.inviteOpener = active instanceof HTMLElement ? active : null;
     this.emailControl.setValue(this.session.email() ?? '');
     this.emailControl.markAsUntouched();
     this.inviteError.set(null);
@@ -239,6 +265,49 @@ export class Events implements OnInit {
 
   protected closeInvite(): void {
     this.inviteOpen.set(false);
+    const opener = this.inviteOpener;
+    this.inviteOpener = null;
+    // The opener may have been re-rendered (e.g. after a successful send); skip if gone.
+    if (opener?.isConnected) opener.focus();
+  }
+
+  private static readonly FOCUSABLE =
+    'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])';
+
+  private inviteFocusables(): HTMLElement[] {
+    const root = this.inviteDialog()?.nativeElement;
+    return root ? Array.from(root.querySelectorAll<HTMLElement>(Events.FOCUSABLE)) : [];
+  }
+
+  private focusInviteDialog(): void {
+    const root = this.inviteDialog()?.nativeElement;
+    if (!root) return;
+    (this.inviteFocusables()[0] ?? root).focus();
+  }
+
+  /** Escape closes the dialog; Tab / Shift+Tab wrap inside it. */
+  protected onInviteKeydown(event: KeyboardEvent): void {
+    if (event.key === 'Escape') {
+      event.preventDefault();
+      if (!this.inviteBusy()) this.closeInvite();
+      return;
+    }
+    if (event.key !== 'Tab') return;
+    const items = this.inviteFocusables();
+    if (items.length === 0) {
+      event.preventDefault();
+      return;
+    }
+    const first = items[0];
+    const last = items[items.length - 1];
+    const active = document.activeElement;
+    if (event.shiftKey && (active === first || active === this.inviteDialog()?.nativeElement)) {
+      event.preventDefault();
+      last.focus();
+    } else if (!event.shiftKey && active === last) {
+      event.preventDefault();
+      first.focus();
+    }
   }
 
   protected async submitInvite(): Promise<void> {

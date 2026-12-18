@@ -422,7 +422,8 @@
 </div>
 
 @if (inviteOpen()) {
-  <div class="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="invite-title">
+  <div #inviteDialog class="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="invite-title" tabindex="-1"
+    (keydown)="onInviteKeydown($event)">
     @if (inviteDone()) {
       <div class="modal-box">
         <h3 id="invite-title" class="text-[rgba(0,0,0,.75)] text-lg font-bold">Check your email</h3>

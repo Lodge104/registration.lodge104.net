@@ -483,6 +483,32 @@ describe('Events', () => {
       },
     );
 
+    it('moves focus into the dialog, traps Tab, closes on Escape and restores focus', async () => {
+      const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT', null);
+      document.body.appendChild(el);
+      const opener = sidebar(el).querySelector('button')!;
+      opener.focus();
+      opener.click();
+      await settle();
+
+      const dialog = el.querySelector<HTMLElement>('.modal')!;
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      const buttons = dialog.querySelectorAll<HTMLElement>('button');
+      const last = buttons[buttons.length - 1];
+      last.focus();
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      last.dispatchEvent(tab);
+      expect(tab.defaultPrevented).toBe(true);
+      expect(dialog.contains(document.activeElement)).toBe(true);
+
+      dialog.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+      await settle();
+      expect(el.querySelector('.modal')).toBeNull();
+      expect(document.activeElement).toBe(opener);
+      el.remove();
+    });
+
     it('does not send an invalid email address', async () => {
       const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT', null);
       sidebar(el).querySelector('button')!.click();
