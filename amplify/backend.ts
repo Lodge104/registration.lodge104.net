@@ -118,7 +118,9 @@ const webAcl = new CfnWebACL(wafStack, 'ApiWebAcl', {
     {
       name: 'RateLimitPerIp',
       priority: 0,
-      action: { block: {} },
+      // Answer 429 (not the default 403) so the app treats it as "busy"
+      // (retry + friendly message) instead of an authorization failure.
+      action: { block: { customResponse: { responseCode: 429 } } },
       statement: {
         rateBasedStatement: {
           // At most 100 requests per client IP in any 5-minute window. A real
