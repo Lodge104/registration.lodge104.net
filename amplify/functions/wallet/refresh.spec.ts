@@ -165,6 +165,13 @@ describe('refreshMember', () => {
     expect(await refreshMember(1234567, deps, t1)).toBe('unchanged');
   });
 
+  it('does not acknowledge Google when no object was saved yet', async () => {
+    const { deps, data } = setup({ googleSynced: false });
+    deps.updateGoogle = async () => 'not-saved';
+    await refreshMember(1234567, deps, t1);
+    expect(data.get('1234567')?.googleHash).toBeUndefined(); // checked again on the next sweep
+  });
+
   it('reports a member whose record is gone', async () => {
     const { deps } = setup({ current: null });
     expect(await refreshMember(1234567, deps, t1)).toBe('no-record');

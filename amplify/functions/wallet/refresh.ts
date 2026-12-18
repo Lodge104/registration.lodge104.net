@@ -23,8 +23,8 @@ export interface RefreshDeps {
   loadCard: (bsaPersonId: number, now: Date) => Promise<MembershipCard | null>;
   /** Tell Apple devices holding the pass to refresh. */
   pushApple: (serialNumber: string) => Promise<void>;
-  /** Patch the saved Google Wallet object (a no-op if never saved). */
-  updateGoogle: (card: MembershipCard, now: Date) => Promise<void>;
+  /** Patch the saved Google Wallet object; 'not-saved' if the member never saved one. */
+  updateGoogle: (card: MembershipCard, now: Date) => Promise<'updated' | 'not-saved' | void>;
   log: (message: string, detail?: unknown) => void;
 }
 
@@ -65,8 +65,10 @@ export async function refreshMember(
   }
   if (googleStale) {
     try {
-      await deps.updateGoogle(card, now);
-      await deps.state.saveGoogleHash(serial, hash);
+      const result = await deps.updateGoogle(card, now);
+      // Acknowledge only a real update: if no object exists yet, a JWT issued earlier
+      // could still be saved later with old data, so keep checking on later sweeps.
+      if (result !== 'not-saved') await deps.state.saveGoogleHash(serial, hash);
     } catch (err) {
       failed('google-update', err);
     }

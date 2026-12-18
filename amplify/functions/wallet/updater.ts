@@ -51,9 +51,8 @@ const deps: RefreshDeps = {
     );
     if (failed.length > 0) throw new Error(`${failed.length} Apple push(es) failed`);
   },
-  updateGoogle: async (card, now) => {
-    await updateGoogleObject(card, await loadGoogleCredentials(), now, { logoUri: LOGO_URI });
-  },
+  updateGoogle: async (card, now) =>
+    updateGoogleObject(card, await loadGoogleCredentials(), now, { logoUri: LOGO_URI }),
   log: (message, detail) => console.warn(message, detail ?? ''),
 };
 
