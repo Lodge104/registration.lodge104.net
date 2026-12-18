@@ -1,4 +1,4 @@
-import type { DynamoDBStreamEvent, ScheduledEvent } from 'aws-lambda';
+import type { Context, DynamoDBStreamEvent, ScheduledEvent } from 'aws-lambda';
 import { unmarshall } from '@aws-sdk/util-dynamodb';
 import type { AttributeValue } from '@aws-sdk/client-dynamodb';
 import { DynamoDBClient, ScanCommand } from '@aws-sdk/client-dynamodb';
@@ -10,19 +10,24 @@ import {
   clearApplePushPending,
   deleteRegistration,
   loadPassState,
+  loadSweepCheckpoint,
   pushTargets,
   saveCardSnapshot,
   saveGoogleHash,
   savePassState,
+  saveSweepCheckpoint,
 } from './registry';
 import { type RefreshDeps, refreshMember } from './refresh';
+import { type SweepDeps, runSweep } from './sweep';
 
 /**
  * Keeps issued passes current. Triggered two ways:
  *   - the lodge104-member_data DynamoDB stream (a member's record changed,
  *     e.g. they paid dues), for the members whose rows changed;
- *   - a daily schedule that re-checks every issued pass, because a card expires
- *     on its date without any record changing.
+ *   - an hourly schedule that drives a resumable sweep of every issued pass (a card
+ *     expires on its date without any record changing). The sweep checkpoints its
+ *     progress, so one slow member or a large pass count can't stop it finishing;
+ *     once a day's sweep is complete, later runs that day do nothing (see sweep.ts).
  */
 
 const LOGO_URI = process.env['WALLET_LOGO_URI'];
@@ -75,47 +80,72 @@ export function memberIdsFromStream(event: DynamoDBStreamEvent): number[] {
   return [...ids];
 }
 
-/** Every member who has a tracked pass. */
-async function issuedMemberIds(): Promise<number[]> {
+/** One page of members who have a tracked pass, after `cursor` (a serialized scan key). */
+async function issuedMemberPage(
+  cursor: string | null,
+): Promise<{ ids: number[]; nextCursor: string | null }> {
+  const page = await ddb.send(
+    new ScanCommand({
+      TableName: WALLET_TABLE,
+      FilterExpression: 'sk = :s',
+      ExpressionAttributeValues: { ':s': { S: 'STATE' } },
+      ProjectionExpression: 'pk',
+      // A page of scanned items (before the filter), small enough to finish well within
+      // the time budget even when every member in it is slow.
+      Limit: SWEEP_PAGE_SIZE,
+      ...(cursor
+        ? {
+            ExclusiveStartKey: JSON.parse(
+              Buffer.from(cursor, 'base64url').toString('utf8'),
+            ) as Record<string, AttributeValue>,
+          }
+        : {}),
+    }),
+  );
   const ids: number[] = [];
-  let ExclusiveStartKey: Record<string, AttributeValue> | undefined;
-  do {
-    const page = await ddb.send(
-      new ScanCommand({
-        TableName: WALLET_TABLE,
-        FilterExpression: 'sk = :s',
-        ExpressionAttributeValues: { ':s': { S: 'STATE' } },
-        ProjectionExpression: 'pk',
-        ExclusiveStartKey,
-      }),
-    );
-    for (const item of page.Items ?? []) {
-      const id = Number(item['pk']?.S?.replace(/^PASS#/, ''));
-      if (Number.isInteger(id) && id > 0) ids.push(id);
-    }
-    ExclusiveStartKey = page.LastEvaluatedKey;
-  } while (ExclusiveStartKey);
-  return ids;
+  for (const item of page.Items ?? []) {
+    const id = Number(item['pk']?.S?.replace(/^PASS#/, ''));
+    if (Number.isInteger(id) && id > 0) ids.push(id);
+  }
+  const nextCursor = page.LastEvaluatedKey
+    ? Buffer.from(JSON.stringify(page.LastEvaluatedKey), 'utf8').toString('base64url')
+    : null;
+  return { ids, nextCursor };
 }
 
-export const handler = async (event: DynamoDBStreamEvent | ScheduledEvent): Promise<void> => {
+const SWEEP_PAGE_SIZE = 50;
+
+export const handler = async (
+  event: DynamoDBStreamEvent | ScheduledEvent,
+  context?: Pick<Context, 'getRemainingTimeInMillis'>,
+): Promise<void> => {
   // Sandboxes must not touch real Wallet objects with the shared production credentials.
   if (process.env['WALLET_ENABLED'] !== 'true') return;
   const now = new Date();
-  const ids =
-    'Records' in event && Array.isArray(event.Records)
-      ? memberIdsFromStream(event as DynamoDBStreamEvent)
-      : await issuedMemberIds();
 
-  for (const id of ids) {
-    try {
-      await refreshMember(id, deps, now);
-    } catch (err) {
-      // One member's failure must not block the rest (or poison the stream batch).
-      console.error('wallet-refresh-failed', {
-        id,
-        reason: err instanceof Error ? err.message : '',
-      });
+  if ('Records' in event && Array.isArray(event.Records)) {
+    for (const id of memberIdsFromStream(event as DynamoDBStreamEvent)) {
+      try {
+        await refreshMember(id, deps, now);
+      } catch (err) {
+        // One member's failure must not block the rest (or poison the stream batch).
+        console.error('wallet-refresh-failed', {
+          id,
+          reason: err instanceof Error ? err.message : '',
+        });
+      }
     }
+    return;
   }
+
+  const sweepDeps: SweepDeps = {
+    loadCheckpoint: loadSweepCheckpoint,
+    saveCheckpoint: saveSweepCheckpoint,
+    scanPage: issuedMemberPage,
+    refresh: async (id) => void (await refreshMember(id, deps, now)),
+    remainingMs: () => context?.getRemainingTimeInMillis() ?? 120_000,
+    log: (message, detail) => console.error(message, detail ?? ''),
+  };
+  const outcome = await runSweep(sweepDeps, now);
+  console.warn('wallet-sweep', { outcome });
 };

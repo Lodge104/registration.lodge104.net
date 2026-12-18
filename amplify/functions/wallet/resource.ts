@@ -22,9 +22,10 @@ export const walletService = defineFunction({
 export const walletUpdater = defineFunction({
   name: 'wallet-updater',
   entry: './updater.ts',
-  // A card expires on its date without any record changing, so re-check every
-  // issued pass once a day, shortly after midnight lodge time (05:10 UTC).
-  schedule: '10 5 * * ? *',
+  // The sweep of every issued pass is resumable (checkpointed; see sweep.ts), so it
+  // runs hourly: the first run after midnight lodge time (05:10 UTC) starts the day's
+  // sweep, later runs continue it if needed, and once it is done they do nothing.
+  schedule: '10 * * * ? *',
   runtime: 22,
   timeoutSeconds: 120,
   memoryMB: 512,

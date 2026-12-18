@@ -1,9 +1,11 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
 import type { MembershipCard } from '../registration-api/membership-card';
 import type { PassState } from './state';
+import type { SweepCheckpoint } from './sweep';
 import {
   DeleteCommand,
   DynamoDBDocumentClient,
+  GetCommand,
   PutCommand,
   QueryCommand,
   UpdateCommand,
@@ -48,6 +50,36 @@ export async function saveRegistration(r: Registration): Promise<void> {
         pushToken: r.pushToken,
         passTypeIdentifier: r.passTypeIdentifier,
         registeredAt: new Date().toISOString(),
+      },
+    }),
+  );
+}
+
+/** Where the daily sweep got to (see sweep.ts). One item; its sort key isn't 'STATE', so pass scans skip it. */
+const SWEEP_KEY = { pk: 'SWEEP#DAILY', sk: 'CHECKPOINT' };
+
+export async function loadSweepCheckpoint(): Promise<SweepCheckpoint | null> {
+  const { Item } = await ddb.send(
+    new GetCommand({ TableName: walletTable(), Key: SWEEP_KEY, ConsistentRead: true }),
+  );
+  if (!Item) return null;
+  return {
+    day: String(Item['day']),
+    cursor: typeof Item['cursor'] === 'string' ? Item['cursor'] : null,
+    done: Item['done'] === true,
+  };
+}
+
+export async function saveSweepCheckpoint(checkpoint: SweepCheckpoint): Promise<void> {
+  await ddb.send(
+    new PutCommand({
+      TableName: walletTable(),
+      Item: {
+        ...SWEEP_KEY,
+        day: checkpoint.day,
+        done: checkpoint.done,
+        ...(checkpoint.cursor ? { cursor: checkpoint.cursor } : {}),
+        updatedAt: new Date().toISOString(),
       },
     }),
   );
