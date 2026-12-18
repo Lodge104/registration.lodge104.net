@@ -17,6 +17,9 @@ export async function loadCardRecords(bsaPersonId: number): Promise<CardRecord[]
     const page = await ddb.send(
       new QueryCommand({
         TableName: MEMBER_TABLE,
+        // Strongly consistent: the stream updater re-reads right after a change, and an
+        // eventually consistent read could still return the old card (then no update).
+        ConsistentRead: true,
         KeyConditionExpression: 'BsaPersonId = :id',
         ExpressionAttributeValues: { ':id': bsaPersonId },
         ProjectionExpression: 'BsaPersonId, DuesYear, FirstName, LastName, #l, Chapter',
