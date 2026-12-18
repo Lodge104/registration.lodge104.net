@@ -215,6 +215,40 @@ async function unregisterDevice(
   return empty(200);
 }
 
+/**
+ * The `passesUpdatedSince` tag is opaque to Apple: it hands back whatever we
+ * returned as `lastUpdated`. A single timestamp can't be shared across passes
+ * (a pass that changes in the same second as one the device already saw would
+ * be hidden), so the tag records the revision last seen for each pass.
+ */
+type PassCursor = Record<string, number>;
+
+function encodeCursor(cursor: PassCursor): string {
+  return Buffer.from(JSON.stringify(cursor), 'utf8').toString('base64url');
+}
+
+/**
+ * The per-pass revisions in a tag we issued, or a legacy single timestamp
+ * (every pass at or before it counts as seen). Anything else is treated as no
+ * tag, so the device simply gets every pass again.
+ */
+function decodeCursor(tag: string | undefined): { seen: PassCursor; floor: number } {
+  const none = { seen: {}, floor: 0 };
+  if (!tag) return none;
+  if (/^\d+$/.test(tag)) return { seen: {}, floor: Number(tag) };
+  try {
+    const parsed: unknown = JSON.parse(Buffer.from(tag, 'base64url').toString('utf8'));
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return none;
+    const seen: PassCursor = {};
+    for (const [serial, rev] of Object.entries(parsed)) {
+      if (typeof rev === 'number' && Number.isFinite(rev)) seen[serial] = rev;
+    }
+    return { seen, floor: 0 };
+  } catch {
+    return none;
+  }
+}
+
 async function changedPasses(
   req: WalletRequest,
   deps: WalletDeps,
@@ -222,23 +256,25 @@ async function changedPasses(
   passType: string,
 ): Promise<WalletResponse> {
   if (passType !== (await deps.applePassTypeId())) return empty(404);
-  const since = Number(req.query['passesUpdatedSince'] ?? 0) || 0;
+  const { seen, floor } = decodeCursor(req.query['passesUpdatedSince']);
   const serials = await deps.serialsForDevice(deviceId, passType);
 
   const changed: string[] = [];
-  let lastUpdated = since;
+  // Revisions exactly as read now, for every pass the device holds (changed or not),
+  // so a later change to any one of them is always newer than what we recorded.
+  const next: PassCursor = {};
   for (const serial of serials) {
     const state = await deps.state.load(serial);
-    if (state && state.updatedAt > since) {
-      changed.push(serial);
-      lastUpdated = Math.max(lastUpdated, state.updatedAt);
-    }
+    if (!state) continue;
+    next[serial] = state.updatedAt;
+    const last = Math.max(seen[serial] ?? 0, floor);
+    if (state.updatedAt > last) changed.push(serial);
   }
   if (changed.length === 0) return empty(204);
   return {
     status: 200,
     headers: { 'Content-Type': 'application/json', 'Cache-Control': 'no-store' },
-    body: JSON.stringify({ serialNumbers: changed, lastUpdated: String(lastUpdated) }),
+    body: JSON.stringify({ serialNumbers: changed, lastUpdated: encodeCursor(next) }),
   };
 }
 

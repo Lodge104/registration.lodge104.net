@@ -164,12 +164,47 @@ describe('Apple PassKit web service', () => {
       });
     const first = await list();
     expect(first.status).toBe(200);
-    expect(JSON.parse(String(first.body))).toEqual({
-      serialNumbers: ['1234567'],
-      lastUpdated: '1800000000',
-    });
+    const body = JSON.parse(String(first.body)) as { serialNumbers: string[]; lastUpdated: string };
+    expect(body.serialNumbers).toEqual(['1234567']);
+    // Opaque to the device: it just hands the tag back next time.
+    expect((await list(body.lastUpdated)).status).toBe(204);
+    // A legacy numeric tag (issued before per-pass tags) still works.
     expect((await list('1800000000')).status).toBe(204);
     expect((await list('1700000000')).status).toBe(200);
+    // A garbage tag is treated as "never asked": everything is returned again.
+    expect((await list('not-a-tag')).status).toBe(200);
+  });
+
+  it('does not hide a pass that changes in the same second as one the device already saw', async () => {
+    const { call, states } = setup();
+    await call(reg());
+    await call(
+      reg({
+        path: `/v1/devices/dev1/registrations/${PASS_TYPE}/7654321`,
+        headers: { authorization: auth('7654321') },
+      }),
+    );
+    states.set('1234567', { hash: 'a', updatedAt: 10_100 });
+    states.set('7654321', { hash: 'b', updatedAt: 1_000 });
+    const list = (since?: string) =>
+      call({
+        path: `/v1/devices/dev1/registrations/${PASS_TYPE}`,
+        query: since ? { passesUpdatedSince: since } : {},
+      });
+    const first = JSON.parse(String((await list()).body)) as { lastUpdated: string };
+
+    // Pass B changes after the device polled, but gets a revision no larger than A's.
+    states.set('7654321', { hash: 'c', updatedAt: 10_050 });
+    const second = await list(first.lastUpdated);
+    expect(second.status).toBe(200);
+    const secondBody = JSON.parse(String(second.body)) as {
+      serialNumbers: string[];
+      lastUpdated: string;
+    };
+    expect(secondBody.serialNumbers).toEqual(['7654321']);
+
+    // Having been told, the device is up to date again.
+    expect((await list(secondBody.lastUpdated)).status).toBe(204);
   });
 
   it('serves the latest pass, honoring If-Modified-Since', async () => {
