@@ -81,8 +81,41 @@ describe('mergeBilling', () => {
     });
   });
 
-  it('trusts the live balance when the synced table lags a payment', () => {
-    expect(mergeBilling({ ...live, balanceDue: 0 }, { balance: '75', amountDue: '975' })?.balanceDue).toBe(0);
+  it('trusts the live payments when the synced table lags a payment', () => {
+    const paid = {
+      totalFee: 975,
+      balanceDue: 0,
+      payments: [{ amount: 975, date: null, method: null }],
+    };
+    expect(mergeBilling(paid, { balance: '75', amountDue: '975' })?.balanceDue).toBe(0);
+  });
+
+  it('keeps an add-on that is still owed after the base fee is paid', () => {
+    const paid = {
+      totalFee: 975,
+      balanceDue: 0,
+      payments: [{ amount: 975, date: null, method: null }],
+    };
+    expect(mergeBilling(paid, { balance: '100', amountDue: '1075' })).toEqual({
+      totalFee: 1075,
+      balanceDue: 100,
+      payments: paid.payments,
+    });
+  });
+
+  it('never goes below zero when payments exceed the synced fee', () => {
+    const paid = {
+      totalFee: 975,
+      balanceDue: 0,
+      payments: [{ amount: 975, date: null, method: null }],
+    };
+    expect(mergeBilling(paid, { balance: '0', amountDue: '900' })?.balanceDue).toBe(0);
+  });
+
+  it('uses the smaller known balance when there are no live payment lines', () => {
+    const none = { totalFee: 975, balanceDue: 0, payments: [] };
+    expect(mergeBilling(none, { balance: '75', amountDue: '975' })?.balanceDue).toBe(0);
+    expect(mergeBilling({ ...none, balanceDue: 75 }, { balance: '20' })?.balanceDue).toBe(20);
   });
 
   it('falls back to whichever side is available', () => {

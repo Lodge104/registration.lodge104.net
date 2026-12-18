@@ -268,10 +268,19 @@ function finiteNumber(value: unknown): number | null {
 
 /**
  * Combines the live LodgeMaster payment summary with the synced attendee
- * billing. The live fee ignores add-ons such as the pay-in-full discount, and
- * the synced table can lag a recent payment, so each can overstate what is
- * owed; the smaller known balance is the accurate one. The synced amount due
- * (fee including add-ons) replaces the base fee as the total.
+ * billing, using each for what it is good at:
+ *   - the synced `amountDue` is the full fee including add-ons and discounts
+ *     (the live base fee ignores them), so it is the total;
+ *   - the live payments are current (the synced table can lag a recent payment),
+ *     so what has been paid comes from them.
+ * The balance is therefore the full fee minus the live payments, which counts
+ * add-ons that still owe money (a $975 base fee fully paid against a $1,075
+ * total leaves $100 due) as well as discounts. Fallbacks, when that can't be
+ * computed:
+ *   - the synced paid-in-full flag means nothing is owed;
+ *   - without a synced fee, or without any live payment lines, the smaller of the
+ *     known balances is used (each source alone can overstate what is owed);
+ *   - without live data at all, the synced balance stands alone.
  */
 export function mergeBilling(
   live: PaymentSummary | null,
@@ -282,10 +291,20 @@ export function mergeBilling(
   const tableFee = finiteNumber(table.amountDue);
   if (tableBalance === null && tableFee === null) return live;
   const base = live ?? { totalFee: null, balanceDue: null, payments: [] };
-  const known = [base.balanceDue, tableBalance].filter((n): n is number => n !== null);
+
+  let balanceDue: number | null;
+  if (table.paidInFull === true) {
+    balanceDue = 0;
+  } else if (tableFee !== null && base.payments.length > 0) {
+    const paid = base.payments.reduce((sum, p) => sum + p.amount, 0);
+    balanceDue = Math.max(0, Math.round((tableFee - paid) * 100) / 100);
+  } else {
+    const known = [base.balanceDue, tableBalance].filter((n): n is number => n !== null);
+    balanceDue = known.length ? Math.min(...known) : null;
+  }
   return {
     totalFee: tableFee ?? base.totalFee,
-    balanceDue: known.length ? Math.min(...known) : null,
+    balanceDue,
     payments: base.payments,
   };
 }
