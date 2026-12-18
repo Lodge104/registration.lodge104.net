@@ -21,6 +21,8 @@ export interface EventItem {
   isVigilInduction?: boolean;
   onlineRegStartDate?: string | null;
   onlineRegEndDate?: string | null;
+  /** General-information page for the event (lodge104-event_data `moreInfoUrl`). */
+  moreInfoUrl?: string | null;
 }
 
 /** What the member's record contributes to eligibility. */
@@ -45,6 +47,16 @@ export interface EligibleEvent {
   registrationOpens: string | null;
   /** A chapter event (only ever offered to members of that chapter, never candidates). */
   chapterEvent: boolean;
+  /** A National Program event (type "National Program"), shown in its own table. */
+  nationalEvent: boolean;
+  /** General-information link; null when the event has none. */
+  moreInfoUrl: string | null;
+  /** Amount still owed for the member's registration; null when unknown or not registered. */
+  balanceDue: number | null;
+  /** The registration's fee; null when unknown. */
+  totalFee: number | null;
+  /** Payments made toward the registration, oldest first. */
+  payments: PaymentLine[];
 }
 
 /**
@@ -110,9 +122,111 @@ export function registeredEventIds(registrations: unknown): Set<number> {
   return ids;
 }
 
+/**
+ * eventId -> registration id (the `id` of each record from LodgeMaster's
+ * `GET /api/members/{oalmId}/events/{from}`), used to look up that
+ * registration's fees and payments.
+ */
+export function registrationRefs(registrations: unknown): Map<number, number> {
+  const refs = new Map<number, number>();
+  if (!Array.isArray(registrations)) return refs;
+  for (const r of registrations) {
+    const { eventId, id } = (r ?? {}) as { eventId?: unknown; id?: unknown };
+    if (typeof eventId === 'number' && Number.isFinite(eventId)) {
+      if (typeof id === 'number' && Number.isFinite(id)) refs.set(eventId, id);
+    }
+  }
+  return refs;
+}
+
+/**
+ * Amount still owed on one registration, from LodgeMaster's
+ * `GET /api/events/members/modern/{registrationId}`: `baseFeeAmount` minus the
+ * sum of `payments[].amountPaid` (never below 0; 0 when `isPaidInFull`).
+ * Null when the response has no usable fee, rather than guessing.
+ */
+export function balanceDue(detail: unknown): number | null {
+  if (!detail || typeof detail !== 'object') return null;
+  const d = detail as { baseFeeAmount?: unknown; payments?: unknown; isPaidInFull?: unknown };
+  if (d.isPaidInFull === true) return 0;
+  if (typeof d.baseFeeAmount !== 'number' || !Number.isFinite(d.baseFeeAmount)) return null;
+  const paid = Array.isArray(d.payments)
+    ? d.payments.reduce<number>((sum, p) => {
+        const amount = (p as { amountPaid?: unknown } | null)?.amountPaid;
+        return sum + (typeof amount === 'number' && Number.isFinite(amount) ? amount : 0);
+      }, 0)
+    : 0;
+  return Math.max(0, Math.round((d.baseFeeAmount - paid) * 100) / 100);
+}
+
+/** One payment toward a registration. */
+export interface PaymentLine {
+  amount: number;
+  /** YYYY-MM-DD, or null when LodgeMaster has no date. */
+  date: string | null;
+  method: string | null;
+}
+
+/** Fee, payments and what's still owed for one registration. */
+export interface PaymentSummary {
+  totalFee: number | null;
+  balanceDue: number | null;
+  payments: PaymentLine[];
+}
+
+/**
+ * Payment history and status from LodgeMaster's
+ * `GET /api/events/members/modern/{registrationId}`. Payments are listed oldest first.
+ * Null when the response isn't an object.
+ */
+export function paymentSummary(detail: unknown): PaymentSummary | null {
+  if (!detail || typeof detail !== 'object') return null;
+  const d = detail as { baseFeeAmount?: unknown; payments?: unknown };
+  const payments: PaymentLine[] = [];
+  if (Array.isArray(d.payments)) {
+    for (const p of d.payments) {
+      const { amountPaid, paidDate, paymentMethod } = (p ?? {}) as {
+        amountPaid?: unknown;
+        paidDate?: unknown;
+        paymentMethod?: unknown;
+      };
+      if (typeof amountPaid !== 'number' || !Number.isFinite(amountPaid)) continue;
+      payments.push({
+        amount: amountPaid,
+        date: typeof paidDate === 'string' && /^\d{4}-\d{2}-\d{2}/.test(paidDate) ? paidDate.slice(0, 10) : null,
+        method: typeof paymentMethod === 'string' && paymentMethod.trim() ? paymentMethod.trim() : null,
+      });
+    }
+  }
+  payments.sort((a, b) => (a.date ?? '').localeCompare(b.date ?? ''));
+  return {
+    totalFee:
+      typeof d.baseFeeAmount === 'number' && Number.isFinite(d.baseFeeAmount) ? d.baseFeeAmount : null,
+    balanceDue: balanceDue(detail),
+    payments,
+  };
+}
+
+/** The event's general-information link, only when it is a plain http(s) URL. */
+export function safeInfoUrl(value: string | null | undefined): string | null {
+  const url = (value ?? '').trim();
+  if (!url) return null;
+  try {
+    const { protocol } = new URL(url);
+    return protocol === 'https:' || protocol === 'http:' ? url : null;
+  } catch {
+    return null;
+  }
+}
+
 /** Whether `event` belongs to a single chapter rather than the whole lodge. */
 export function isChapterEvent(event: EventItem): boolean {
   return same(event.type, 'Chapter');
+}
+
+/** Whether `event` is a National Program event (open to any member). */
+export function isNationalEvent(event: EventItem): boolean {
+  return same(event.type, 'National Program');
 }
 
 /** Members at the Vigil level (member_data Level === "Vigil"). */
@@ -191,6 +305,7 @@ export function eligibleEvents(
   now: Date,
   timeZone = 'America/New_York',
   registeredEventIds: ReadonlySet<number> = new Set(),
+  balances: ReadonlyMap<number, PaymentSummary> = new Map(),
 ): EligibleEvent[] {
   return [...events]
     .filter((e) => isEventListable(e, member, now, timeZone))
@@ -202,6 +317,11 @@ export function eligibleEvents(
       endDateTime: e.endDateTime ?? null,
       alreadyRegistered: registeredEventIds.has(e.id as number),
       chapterEvent: isChapterEvent(e),
+      nationalEvent: isNationalEvent(e),
+      moreInfoUrl: safeInfoUrl(e.moreInfoUrl),
+      balanceDue: balances.get(e.id as number)?.balanceDue ?? null,
+      totalFee: balances.get(e.id as number)?.totalFee ?? null,
+      payments: balances.get(e.id as number)?.payments ?? [],
       registrationOpens: isEventEligible(e, member, now, timeZone)
         ? null
         : (e.onlineRegStartDate as string).slice(0, 10),

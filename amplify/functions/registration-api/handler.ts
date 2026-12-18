@@ -15,6 +15,9 @@ import {
   isCandidate,
   isEventEligible,
   registeredEventIds,
+  registrationRefs,
+  paymentSummary,
+  type PaymentSummary,
   registrationState,
 } from './events';
 import { signLookupToken, verifyLookupToken } from './lookup-token';
@@ -515,6 +518,56 @@ async function loadRegisteredEventIdsFromLodgeMaster(member: MemberRecord): Prom
   return registeredEventIds(registrations);
 }
 
+/**
+ * Amount owed per registered, still-listed event (eventId -> dollars), read live
+ * from LodgeMaster. Best effort: a failure just leaves that event's balance
+ * unknown, since it's informational and must not break the dashboard.
+ */
+async function loadBalances(
+  member: MemberRecord,
+  allEvents: EventItem[],
+  registered: ReadonlySet<number>,
+  now: Date,
+): Promise<Map<number, PaymentSummary>> {
+  const balances = new Map<number, PaymentSummary>();
+  if (!member.OalmId || registered.size === 0) return balances;
+  try {
+    const history = await callLodgeMaster<unknown>(
+      'GET',
+      `/api/members/${encodeURIComponent(String(member.OalmId))}/events/${REGISTRATION_HISTORY_FROM}`,
+      undefined,
+      Number(REGISTRATION_LOOKUP_TIMEOUT_MS),
+    );
+    const refs = registrationRefs(history);
+    const listed = eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered);
+    await Promise.all(
+      listed
+        .filter((e) => e.nationalEvent && e.alreadyRegistered && refs.has(Number(e.id)))
+        .map(async (e) => {
+          try {
+            const detail = await callLodgeMaster<unknown>(
+              'GET',
+              `/api/events/members/modern/${encodeURIComponent(String(refs.get(Number(e.id))))}`,
+              undefined,
+              Number(REGISTRATION_LOOKUP_TIMEOUT_MS),
+            );
+            const summary = paymentSummary(detail);
+            if (summary) balances.set(Number(e.id), summary);
+          } catch (err) {
+            console.warn('LodgeMaster balance lookup failed', {
+              reason: err instanceof Error ? err.message : 'unknown',
+            });
+          }
+        }),
+    );
+  } catch (err) {
+    console.warn('LodgeMaster balance lookup failed', {
+      reason: err instanceof Error ? err.message : 'unknown',
+    });
+  }
+  return balances;
+}
+
 /** The synced lodge104-event_attendees table, via its BsaPersonId index (keys only). */
 async function loadRegisteredEventIdsFromTable(bsaPersonId: number): Promise<Set<number>> {
   const ids = new Set<number>();
@@ -558,7 +611,7 @@ async function loadEvents(): Promise<EventItem[]> {
         ProjectionExpression:
           'id, #name, #type, chapter, eventLocation, startDateTime, endDateTime, isModernEvent, ' +
           'isOnlineRegEnabled, isHiddenFromCalendar, isCalendarOnly, isOrdealInduction, ' +
-          'isVigilInduction, onlineRegStartDate, onlineRegEndDate',
+          'isVigilInduction, onlineRegStartDate, onlineRegEndDate, moreInfoUrl',
         ExpressionAttributeNames: { '#name': 'name', '#type': 'type' },
         ExclusiveStartKey,
       }),
@@ -583,7 +636,8 @@ export async function listEvents(args: EventListArgs, now = new Date()): Promise
   }
   const { member } = checked;
   const { allEvents, registered, activeOrdeal } = await memberEventContext(member, now);
-  const events = eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered);
+  const balances = await loadBalances(member, allEvents, registered, now);
+  const events = eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered, balances);
   return {
     success: true,
     message: events.length ? 'ok' : 'No events are open for registration right now.',

@@ -34,6 +34,23 @@ export interface RegistrationEvent {
   registrationOpens?: string | null;
   /** A chapter event (shown in the member's chapter table). */
   chapterEvent?: boolean | null;
+  /** A National Program event (shown in its own table). */
+  nationalEvent?: boolean | null;
+  /** General-information link for the event. */
+  moreInfoUrl?: string | null;
+  /** Amount still owed for the member's registration; null when unknown. */
+  balanceDue?: number | null;
+  /** The registration's fee; null when unknown. */
+  totalFee?: number | null;
+  /** Payments made toward the registration, oldest first. */
+  payments?: RegistrationPayment[] | null;
+}
+
+export interface RegistrationPayment {
+  amount: number;
+  /** YYYY-MM-DD */
+  date?: string | null;
+  method?: string | null;
 }
 
 export interface ActiveOrdeal {

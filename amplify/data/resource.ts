@@ -37,6 +37,13 @@ const schema = a.schema({
     expiresAt: a.string(),
   }),
 
+  RegistrationPayment: a.customType({
+    amount: a.float().required(),
+    /** YYYY-MM-DD. */
+    date: a.string(),
+    method: a.string(),
+  }),
+
   RegistrationEvent: a.customType({
     id: a.string().required(),
     name: a.string().required(),
@@ -49,6 +56,16 @@ const schema = a.schema({
     registrationOpens: a.string(),
     /** A chapter event (shown in the member's chapter table). */
     chapterEvent: a.boolean(),
+    /** A National Program event (shown in its own table). */
+    nationalEvent: a.boolean(),
+    /** General-information link for the event (http/https only). */
+    moreInfoUrl: a.string(),
+    /** Amount still owed for the member's registration; null when unknown. */
+    balanceDue: a.float(),
+    /** The registration's fee; null when unknown. */
+    totalFee: a.float(),
+    /** Payments made toward the registration, oldest first. */
+    payments: a.ref('RegistrationPayment').array(),
   }),
 
   ActiveOrdeal: a.customType({

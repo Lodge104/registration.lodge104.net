@@ -2,14 +2,85 @@ import { describe, expect, it } from 'vitest';
 import {
   type EventItem,
   activeOrdealRegistration,
+  balanceDue,
   eligibleEvents,
   isCandidate,
   isEventEligible,
   isEventListable,
   parseEventTime,
+  paymentSummary,
+  safeInfoUrl,
   registeredEventIds,
+  registrationRefs,
   registrationState,
 } from './events';
+
+describe('balanceDue', () => {
+  it('is the base fee minus payments', () => {
+    expect(
+      balanceDue({ baseFeeAmount: 975, payments: [{ amountPaid: 100 }, { amountPaid: 50.25 }] }),
+    ).toBe(824.75);
+    expect(balanceDue({ baseFeeAmount: 975, payments: [] })).toBe(975);
+  });
+
+  it('is zero when paid in full or overpaid', () => {
+    expect(balanceDue({ isPaidInFull: true, baseFeeAmount: 10, payments: [] })).toBe(0);
+    expect(balanceDue({ baseFeeAmount: 10, payments: [{ amountPaid: 20 }] })).toBe(0);
+  });
+
+  it('is null without a usable fee', () => {
+    for (const bad of [null, undefined, {}, 'x', { baseFeeAmount: null }]) {
+      expect(balanceDue(bad)).toBeNull();
+    }
+  });
+});
+
+describe('safeInfoUrl', () => {
+  it('keeps http(s) links and drops anything else', () => {
+    expect(safeInfoUrl(' https://lodge104.net/calendar/x/ ')).toBe('https://lodge104.net/calendar/x/');
+    for (const bad of [null, undefined, '', 'javascript:alert(1)', 'not a url', 'ftp://x.y']) {
+      expect(safeInfoUrl(bad)).toBeNull();
+    }
+  });
+});
+
+describe('paymentSummary', () => {
+  it('lists payments oldest first with the fee and balance', () => {
+    const s = paymentSummary({
+      baseFeeAmount: 975,
+      payments: [
+        { amountPaid: 50, paidDate: '2026-12-01T00:00:00.0000000', paymentMethod: 'Check' },
+        {
+          amountPaid: 100,
+          paidDate: '2026-11-21T00:00:00.0000000',
+          paymentMethod: 'Member Portal',
+        },
+        { amountPaid: 'x' },
+      ],
+    });
+    expect(s).toEqual({
+      totalFee: 975,
+      balanceDue: 825,
+      payments: [
+        { amount: 100, date: '2026-11-21', method: 'Member Portal' },
+        { amount: 50, date: '2026-12-01', method: 'Check' },
+      ],
+    });
+  });
+
+  it('is null for a non-object response', () => {
+    expect(paymentSummary(null)).toBeNull();
+    expect(paymentSummary('x')).toBeNull();
+  });
+});
+
+describe('registrationRefs', () => {
+  it('maps eventId to the registration id', () => {
+    const refs = registrationRefs([{ id: 7, eventId: 100 }, { eventId: 5 }, null, { id: 1 }]);
+    expect([...refs]).toEqual([[100, 7]]);
+    expect(registrationRefs('x').size).toBe(0);
+  });
+});
 
 const now = new Date('2026-11-26T17:00:00Z'); // Nov 26, noon ET
 
@@ -240,6 +311,11 @@ describe('eligibleEvents', () => {
         alreadyRegistered: false,
         registrationOpens: null,
         chapterEvent: false,
+        nationalEvent: true,
+        moreInfoUrl: null,
+        balanceDue: null,
+        totalFee: null,
+        payments: [],
       },
       {
         id: '3',
@@ -250,6 +326,11 @@ describe('eligibleEvents', () => {
         alreadyRegistered: false,
         registrationOpens: null,
         chapterEvent: false,
+        nationalEvent: true,
+        moreInfoUrl: null,
+        balanceDue: null,
+        totalFee: null,
+        payments: [],
       },
     ]);
   });

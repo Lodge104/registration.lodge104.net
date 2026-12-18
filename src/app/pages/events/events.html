@@ -120,24 +120,123 @@
           <ng-container *ngTemplateOutlet="eventTable; context: { rows: chapterEvents() }" />
         </section>
       }
+      @if (nationalEvents().length) {
+      <section class="mb-8" data-testid="national-events" aria-labelledby="national-events-heading">
+        <h3 id="national-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          National events
+        </h3>
+        <ng-container *ngTemplateOutlet="eventTable; context: { rows: nationalEvents() }" />
+      </section>
+      }
+      @if (nationalRegistrations().length) {
+      <section class="mb-8" data-testid="national-registrations" aria-labelledby="national-registrations-heading">
+        <h3 id="national-registrations-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          Your national event registrations
+        </h3>
+        <div class="space-y-4">
+          @for (event of nationalRegistrations(); track event.id) {
+          <article class="border-base-300 rounded-box border p-4" [attr.data-testid]="'national-registration-' + event.id">
+            <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 class="font-bold">{{ event.name }}</h4>
+                <p>{{ formatDates(event) }}</p>
+                @if (event.location) {
+                <p class="text-base-content/60">{{ event.location }}</p>
+                }
+                @if (event.moreInfoUrl) {
+                <a class="btn btn-outline btn-sm mt-2" [href]="event.moreInfoUrl" target="_blank" rel="noopener noreferrer"
+                  data-testid="event-details">Event details</a>
+                }
+              </div>
+              @if (event.balanceDue === null || event.balanceDue === undefined) {
+              <span class="badge badge-warning badge-soft" data-testid="payment-status">
+                Registered
+              </span>
+              } @else if (event.balanceDue > 0) {
+              <span class="badge badge-warning badge-soft" data-testid="payment-status">
+                Balance due: {{ event.balanceDue | currency: 'USD' }}
+              </span>
+              } @else {
+              <span class="badge badge-success badge-soft" data-testid="payment-status">
+                Paid in full
+              </span>
+              }
+            </div>
+      
+            @if (event.totalFee !== null && event.totalFee !== undefined) {
+            <p class="mb-2">Total fee: {{ event.totalFee | currency: 'USD' }}</p>
+            }
+      
+            @if (event.payments?.length) {
+            <div class="overflow-x-auto">
+              <table class="table table-sm" data-testid="payment-history">
+                <caption class="sr-only">
+                  Payment history for {{ event.name }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Method</th>
+                    <th scope="col" class="text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (payment of event.payments; track $index) {
+                  <tr>
+                    <td class="whitespace-nowrap">
+                      {{ payment.date ? formatOpens(payment.date) : '—' }}
+                    </td>
+                    <td>{{ payment.method || '—' }}</td>
+                    <td class="text-right">{{ payment.amount | currency: 'USD' }}</td>
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            } @else {
+            <p class="text-base-content/60 mb-2">No payments recorded yet.</p>
+            }
+      
+            @if (event.balanceDue !== 0) {
+            <a class="btn btn-secondary btn-sm mt-3" [href]="portalUrl" target="_blank" rel="noopener noreferrer"
+              data-testid="make-payment">
+              Make a payment
+            </a>
+            }
+          </article>
+          }
+        </div>
+      </section>
+      }
       <ng-template #eventTable let-rows="rows">
         <div class="border-base-300 overflow-x-auto rounded-box border">
-          <table class="table">
-            <thead>
+          <table class="table max-md:block">
+            <thead class="max-md:hidden">
               <tr>
                 <th scope="col">Event</th>
                 <th scope="col">Location</th>
                 <th scope="col">Date</th>
+                @if (hasDetails(rows)) {
+                <th scope="col">Event details</th>
+                }
                 <th scope="col"><span class="sr-only">Register</span></th>
               </tr>
             </thead>
-            <tbody>
+            <tbody class="max-md:block">
               @for (event of rows; track event.id) {
-                <tr>
-                  <td class="font-bold">{{ event.name }}</td>
-                  <td>{{ event.location || '—' }}</td>
-                  <td class="whitespace-nowrap">{{ formatDates(event) }}</td>
-                  <td class="text-right">
+                <tr class="max-md:border-base-300 max-md:flex max-md:flex-col max-md:border-b max-md:p-4 max-md:last:border-b-0">
+                  <td class="font-bold max-md:order-1 max-md:p-0">{{ event.name }}</td>
+                  <td class="max-md:order-4 max-md:p-0">{{ event.location || '—' }}</td>
+                  <td class="whitespace-nowrap max-md:order-3 max-md:p-0">{{ formatDates(event) }}</td>
+                  @if (hasDetails(rows)) {
+                  <td class="max-md:order-5 max-md:p-0 max-md:empty:hidden">
+                    @if (event.moreInfoUrl) {
+                    <a class="btn btn-outline btn-sm max-md:mt-2 max-md:btn-block" [href]="event.moreInfoUrl" target="_blank"
+                      rel="noopener noreferrer" data-testid="event-details">Event details</a>
+                    }
+                  </td>
+                  }
+                  <td class="text-right max-md:order-2 max-md:mt-2 max-md:mb-2 max-md:p-0 max-md:text-left">
                     @if (event.alreadyRegistered) {
                       <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
                         Already registered
@@ -152,7 +251,7 @@
                     } @else {
                       <button
                         type="button"
-                        class="btn btn-secondary btn-sm"
+                        class="btn btn-secondary btn-sm max-md:btn-block"
                         [disabled]="busyEventId() !== null"
                         (click)="register(event.id)"
                       >

@@ -1,4 +1,4 @@
-import { NgTemplateOutlet } from '@angular/common';
+import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
@@ -20,7 +20,7 @@ export const PORTAL_URL = 'https://portal.oa-scouting.org/';
  */
 @Component({
   selector: 'app-events',
-  imports: [ReactiveFormsModule, NgTemplateOutlet],
+  imports: [ReactiveFormsModule, NgTemplateOutlet, CurrencyPipe],
   templateUrl: './events.html',
 })
 export class Events implements OnInit {
@@ -56,9 +56,19 @@ export class Events implements OnInit {
   protected readonly candidate = signal(false);
   protected readonly chapterName = signal<string | null>(null);
   /** Lodge-wide events (the first table). */
-  protected readonly lodgeEvents = computed(() => this.events().filter((e) => !e.chapterEvent));
+  protected readonly lodgeEvents = computed(() =>
+    this.events().filter((e) => !e.chapterEvent && !e.nationalEvent),
+  );
   /** The member's chapter events (the second table). */
   protected readonly chapterEvents = computed(() => this.events().filter((e) => !!e.chapterEvent));
+  /** National Program events still to register for (the third table). */
+  protected readonly nationalEvents = computed(() =>
+    this.events().filter((e) => !!e.nationalEvent && !e.chapterEvent && !e.alreadyRegistered),
+  );
+  /** National Program events the member registered for: payment history and status. */
+  protected readonly nationalRegistrations = computed(() =>
+    this.events().filter((e) => !!e.nationalEvent && !e.chapterEvent && e.alreadyRegistered),
+  );
   /** Candidates: the unfinished Ordeal they already hold (blocks all others). */
   protected readonly activeOrdeal = signal<ActiveOrdeal | null>(null);
   /** Ordeals a candidate may still pick (none while they hold one). */
@@ -280,6 +290,11 @@ export class Events implements OnInit {
       return day(start, true);
     }
     return `${day(start, false)} – ${day(end, true)}`;
+  }
+
+  /** Whether any row has a general-information link (shows the details column). */
+  protected hasDetails(rows: RegistrationEvent[]): boolean {
+    return rows.some((e) => !!e.moreInfoUrl);
   }
 
   /** Isolated so tests can stub tab opening. */
