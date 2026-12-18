@@ -467,6 +467,26 @@ export function isEventEligible(
   return !!regOpens && now.getTime() >= regOpens.getTime();
 }
 
+/**
+ * A National Program event the member already registered for. It stays listed
+ * (with its payments, balance and payment link) after online registration
+ * closes, until the event itself ends, since money may still be owed.
+ * Registration eligibility is a separate question (see isEventEligible).
+ */
+export function isRegisteredNationalEvent(
+  event: EventItem,
+  registeredEventIds: ReadonlySet<number>,
+  now: Date,
+  timeZone = 'America/New_York',
+): boolean {
+  if (typeof event.id !== 'number' || !registeredEventIds.has(event.id)) return false;
+  if (!event.name?.trim() || !isNationalEvent(event)) return false;
+  if (event.isModernEvent !== true || event.isCalendarOnly === true) return false;
+  const start = parseEventTime(event.startDateTime, timeZone);
+  const end = parseEventTime(event.endDateTime, timeZone) ?? start;
+  return !!start && !!end && end.getTime() >= now.getTime();
+}
+
 /** Listed events (open or opening later), soonest first, trimmed to what the page displays. */
 export function eligibleEvents(
   events: Iterable<EventItem>,
@@ -481,7 +501,9 @@ export function eligibleEvents(
     all
       .filter(
         (e) =>
-          isEventListable(e, member, now, timeZone) || isSectionListable(e, member, now, timeZone),
+          isEventListable(e, member, now, timeZone) ||
+          isSectionListable(e, member, now, timeZone) ||
+          isRegisteredNationalEvent(e, registeredEventIds, now, timeZone),
       )
       // Leaders get the leaders' LLD instead of that weekend's day LLD (kept if
       // they already registered for it, so the registration stays visible).
@@ -505,7 +527,9 @@ export function eligibleEvents(
         totalFee: balances.get(e.id as number)?.totalFee ?? null,
         payments: balances.get(e.id as number)?.payments ?? [],
         registrationOpens:
-          isSectionEvent(e) || isEventEligible(e, member, now, timeZone)
+          isSectionEvent(e) ||
+          registeredEventIds.has(e.id as number) ||
+          isEventEligible(e, member, now, timeZone)
             ? null
             : (e.onlineRegStartDate as string).slice(0, 10),
       }))

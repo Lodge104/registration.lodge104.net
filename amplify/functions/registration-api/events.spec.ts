@@ -457,6 +457,21 @@ describe('isCandidate', () => {
 });
 
 describe('eligibleEvents', () => {
+  it('keeps a registered national event after online registration closes, until it ends', () => {
+    const closed = open({ onlineRegEndDate: '2026-11-25T00:00:00.0000000' });
+    const registered = new Set([1]);
+    expect(eligibleEvents([closed], member, now)).toEqual([]); // not registered: hidden
+    const [kept] = eligibleEvents([closed], member, now, 'America/New_York', registered);
+    expect(kept.alreadyRegistered).toBe(true);
+    expect(kept.registrationOpens).toBeNull();
+    const ended = open({
+      onlineRegEndDate: '2026-11-25T00:00:00.0000000',
+      startDateTime: '2026-11-01T13:00:00Z',
+      endDateTime: '2026-11-02T13:00:00Z',
+    });
+    expect(eligibleEvents([ended], member, now, 'America/New_York', registered)).toEqual([]);
+  });
+
   it('filters, trims to display fields, and sorts soonest first', () => {
     const result = eligibleEvents(
       [
