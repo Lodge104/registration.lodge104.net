@@ -36,6 +36,7 @@ function secretText(name: string): Promise<string> {
 async function required(name: string): Promise<string> {
   const text = (await secretText(name)).trim();
   if (!text || text.includes(PLACEHOLDER)) {
+    cache.delete(name); // a corrected secret must be picked up by warm containers
     throw new WalletConfigError(`Wallet secret "${name}" has not been filled in yet.`);
   }
   return text;
@@ -47,12 +48,14 @@ async function requiredJson<T extends object>(name: string, keys: (keyof T)[]): 
     parsed = JSON.parse(await required(name));
   } catch (err) {
     if (err instanceof WalletConfigError) throw err;
+    cache.delete(name);
     throw new WalletConfigError(`Wallet secret "${name}" is not valid JSON.`);
   }
   const obj = parsed as Record<string, unknown>;
   for (const key of keys) {
     const v = obj?.[key as string];
     if (typeof v !== 'string' || !v.trim() || v.includes(PLACEHOLDER)) {
+      cache.delete(name);
       throw new WalletConfigError(`Wallet secret "${name}" is missing "${String(key)}".`);
     }
   }

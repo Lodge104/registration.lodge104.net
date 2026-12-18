@@ -58,8 +58,15 @@ export function googleSaveUrl(
   return `https://pay.google.com/gp/v/save/${unsigned}.${rs256(unsigned, creds.privateKey)}`;
 }
 
-/** An OAuth access token for the service account (JWT-bearer grant). */
+/** Reusable OAuth tokens per service account, kept until shortly before they expire. */
+const tokenCache = new Map<string, { token: string; expiresAtMs: number }>();
+const TOKEN_EARLY_MS = 5 * 60_000;
+
+/** An OAuth access token for the service account (JWT-bearer grant), cached while valid. */
 async function accessToken(creds: GoogleCredentials, now: Date): Promise<string> {
+  const cached = tokenCache.get(creds.clientEmail);
+  if (cached && now.getTime() < cached.expiresAtMs - TOKEN_EARLY_MS) return cached.token;
+
   const iat = Math.floor(now.getTime() / 1000);
   const header = b64url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
   const claims = b64url(
@@ -83,8 +90,14 @@ async function accessToken(creds: GoogleCredentials, now: Date): Promise<string>
     signal: AbortSignal.timeout(10_000),
   });
   if (!res.ok) throw new Error(`Google token request failed (${res.status})`);
-  const json = (await res.json()) as { access_token?: string };
+  const json = (await res.json()) as { access_token?: string; expires_in?: number };
   if (!json.access_token) throw new Error('Google token response had no access_token');
+  const lifetimeSec =
+    typeof json.expires_in === 'number' && json.expires_in > 0 ? json.expires_in : 3600;
+  tokenCache.set(creds.clientEmail, {
+    token: json.access_token,
+    expiresAtMs: now.getTime() + lifetimeSec * 1000,
+  });
   return json.access_token;
 }
 

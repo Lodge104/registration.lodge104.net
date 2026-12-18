@@ -197,6 +197,12 @@ export class Events implements OnInit {
     this.busyEventId.set(eventId);
     try {
       const result = await this.api.requestEventRegistrationLink(token, eventId);
+      // A different member may have been looked up while this ran; don't open the
+      // previous member's link in the new member's session.
+      if (this.session.lookupToken() !== token) {
+        tab?.close();
+        return;
+      }
       if (!result.success || !result.link) {
         tab?.close();
         this.rowError.set({ eventId, message: result.message });
