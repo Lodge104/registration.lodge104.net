@@ -32,7 +32,23 @@ const result = spawnSync('npx', ['tsx', 'amplify/backend.ts'], {
   encoding: 'utf8',
   timeout: 240_000,
 });
-const errors = (result.stderr ?? '').split('\n').filter((line) => /error/i.test(line));
-if (errors.length) console.error(errors.join('\n'));
-if (result.status === 0) console.log(`Synthesized ${type} templates to ${out}`);
-process.exit(result.status ?? 1);
+const stderr = result.stderr ?? '';
+const errors = stderr.split('\n').filter((line) => /error/i.test(line));
+const failed = result.error !== undefined || result.status !== 0;
+if (result.error) {
+  // The process could not be started, or was killed (for example by the timeout).
+  console.error(`Synthesis could not run: ${result.error.message}`);
+}
+if (result.signal) console.error(`Synthesis was stopped by signal ${result.signal}.`);
+if (errors.length && !failed) console.error(errors.join('\n'));
+if (failed) {
+  // Show everything the failed run said: error lines alone can miss the real cause
+  // (validation messages, stack traces, stdout output).
+  if (stderr.trim()) console.error(stderr.trimEnd());
+  else if (errors.length === 0 && (result.stdout ?? '').trim()) {
+    console.error((result.stdout ?? '').trimEnd());
+  }
+  console.error(`Synthesis failed (exit ${result.status ?? 'none'}).`);
+}
+if (!failed) console.log(`Synthesized ${type} templates to ${out}`);
+process.exit(failed ? (result.status ?? 1) || 1 : 0);

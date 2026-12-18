@@ -221,6 +221,12 @@ const walletUrl = walletFn.addFunctionUrl({ authType: FunctionUrlAuthType.NONE }
 walletFn.node.addDependency(walletTable);
 backend.walletService.addEnvironment('SITE_ORIGINS', 'https://registration.lodge104.net');
 
+// Public emblem for Google Wallet passes (public/wallet/emblem.png; the dark variant
+// sits beside it and is picked for the light gold and silver cards).
+const walletLogoUri = 'https://registration.lodge104.net/wallet/emblem.png';
+backend.walletService.addEnvironment('WALLET_LOGO_URI', walletLogoUri);
+backend.walletUpdater.addEnvironment('WALLET_LOGO_URI', walletLogoUri);
+
 // Abuse cap, like the main API: excess requests are throttled, not queued.
 backend.walletService.resources.cfnResources.cfnFunction.reservedConcurrentExecutions = 10;
 
