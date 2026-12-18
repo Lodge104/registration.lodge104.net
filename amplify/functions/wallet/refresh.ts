@@ -86,7 +86,13 @@ export async function refreshMember(
       const result = await deps.updateGoogle(card, now);
       // Acknowledge only a real update: if no object exists yet, a JWT issued earlier
       // could still be saved later with old data, so keep checking on later sweeps.
-      if (result !== 'not-saved') await deps.state.saveGoogleHash(serial, hash);
+      if (result !== 'not-saved') {
+        const current = await deps.state.saveGoogleHash(serial, hash);
+        // The card changed while we were patching, so another refresh may have patched a
+        // newer version and recorded it; our slower, older PATCH could have landed after
+        // it. Forget the acknowledgement so a later refresh repairs the Google object.
+        if (!current) await deps.state.clearGoogleHash(serial);
+      }
     } catch (err) {
       failed('google-update', err);
     }

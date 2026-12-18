@@ -6,6 +6,7 @@ import { googleSaveUrl } from './google';
 import { loadCard } from './members';
 import {
   clearApplePushPending,
+  clearGoogleHash,
   deleteRegistration,
   loadPassState,
   saveCardSnapshot,
@@ -37,6 +38,7 @@ const state = {
   load: loadPassState,
   save: savePassState,
   saveGoogleHash,
+  clearGoogleHash,
   clearApplePushPending,
   saveCardSnapshot,
 };

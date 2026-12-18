@@ -242,9 +242,13 @@ export async function saveCardSnapshot(
     });
 }
 
-export async function saveGoogleHash(serialNumber: string, hash: string): Promise<void> {
-  await ddb
-    .send(
+/**
+ * Records that Google now shows the card with `hash`. Returns false (writing nothing)
+ * when the card has changed since, so the caller can tell its update may be stale.
+ */
+export async function saveGoogleHash(serialNumber: string, hash: string): Promise<boolean> {
+  try {
+    await ddb.send(
       new UpdateCommand({
         TableName: walletTable(),
         Key: { pk: `PASS#${serialNumber}`, sk: 'STATE' },
@@ -253,9 +257,25 @@ export async function saveGoogleHash(serialNumber: string, hash: string): Promis
         ExpressionAttributeNames: { '#hash': 'hash' },
         ExpressionAttributeValues: { ':h': hash },
       }),
+    );
+    return true;
+  } catch (err) {
+    if ((err as { name?: string }).name === 'ConditionalCheckFailedException') return false;
+    throw err;
+  }
+}
+
+export async function clearGoogleHash(serialNumber: string): Promise<void> {
+  await ddb
+    .send(
+      new UpdateCommand({
+        TableName: walletTable(),
+        Key: { pk: `PASS#${serialNumber}`, sk: 'STATE' },
+        UpdateExpression: 'REMOVE googleHash',
+        ConditionExpression: 'attribute_exists(pk)',
+      }),
     )
     .catch((err: unknown) => {
-      // The card changed again meanwhile; the next refresh will sync Google.
       if ((err as { name?: string }).name !== 'ConditionalCheckFailedException') throw err;
     });
 }

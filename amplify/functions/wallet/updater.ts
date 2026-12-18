@@ -8,6 +8,7 @@ import { loadCard } from './members';
 import { sendApplePushes } from './push';
 import {
   clearApplePushPending,
+  clearGoogleHash,
   deleteRegistration,
   loadPassState,
   loadSweepCheckpoint,
@@ -39,6 +40,7 @@ const deps: RefreshDeps = {
     load: loadPassState,
     save: savePassState,
     saveGoogleHash,
+    clearGoogleHash,
     clearApplePushPending,
     saveCardSnapshot,
   },
@@ -124,17 +126,24 @@ export const handler = async (
   const now = new Date();
 
   if ('Records' in event && Array.isArray(event.Records)) {
+    let failures = 0;
     for (const id of memberIdsFromStream(event as DynamoDBStreamEvent)) {
       try {
         await refreshMember(id, deps, now);
       } catch (err) {
-        // One member's failure must not block the rest (or poison the stream batch).
+        // One member's failure must not block the rest of the batch...
+        failures++;
         console.error('wallet-refresh-failed', {
           id,
           reason: err instanceof Error ? err.message : '',
         });
       }
     }
+    // ...but it must not be acknowledged either: failing the invocation lets the
+    // stream's retry and bisect settings isolate and retry the failed members.
+    // (Refreshing is idempotent. A failed Apple push or Google update is not thrown
+    // by refreshMember; it stays pending in the pass state for the next refresh.)
+    if (failures > 0) throw new Error(`${failures} member refresh(es) failed`);
     return;
   }
 

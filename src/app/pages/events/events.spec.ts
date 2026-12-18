@@ -153,6 +153,20 @@ describe('Events', () => {
     expect(fakeTab.opener).toBeNull();
   });
 
+  it('does not open the previous member\'s link when another member was looked up meanwhile', async () => {
+    let finish!: (v: Awaited<ReturnType<ApiService['requestEventRegistrationLink']>>) => void;
+    requestEventRegistrationLink.mockReturnValue(new Promise((r) => (finish = r)));
+    const { el, settle, fakeTab } = await setup(list([event()]));
+    el.querySelector<HTMLButtonElement>('tbody button')!.click();
+    await settle();
+
+    TestBed.inject(MemberSession).set('new-token', 'Sam', 'ACCOUNT_ACTIVE', null, true);
+    finish({ success: true, message: 'ok', link: LINK });
+    await settle();
+    expect(fakeTab.location.href).not.toBe(LINK);
+    expect(fakeTab.close).toHaveBeenCalled();
+  });
+
   it('offers a manual link when the pop-up is blocked', async () => {
     requestEventRegistrationLink.mockResolvedValue({ success: true, message: 'ok', link: LINK });
     const { el, settle, openTab } = await setup(list([event()]));

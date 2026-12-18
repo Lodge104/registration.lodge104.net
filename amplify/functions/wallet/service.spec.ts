@@ -38,7 +38,8 @@ function setup(over: Partial<WalletDeps> = {}) {
         states.set(s, { hash, updatedAt });
         return true;
       },
-      saveGoogleHash: async () => undefined,
+      saveGoogleHash: async () => true,
+      clearGoogleHash: async () => undefined,
       clearApplePushPending: async () => undefined,
       saveCardSnapshot: async () => undefined,
     },

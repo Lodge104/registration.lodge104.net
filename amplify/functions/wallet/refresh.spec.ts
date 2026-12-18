@@ -44,7 +44,16 @@ function memoryStore(initial?: Record<string, PassState>) {
     },
     saveGoogleHash: async (s, hash) => {
       const cur = data.get(s);
-      if (cur && cur.hash === hash) data.set(s, { ...cur, googleHash: hash });
+      if (!cur || cur.hash !== hash) return false;
+      data.set(s, { ...cur, googleHash: hash });
+      return true;
+    },
+    clearGoogleHash: async (s) => {
+      const cur = data.get(s);
+      if (cur) {
+        const { googleHash: _drop, ...rest } = cur;
+        data.set(s, rest);
+      }
     },
   };
   return { store, data };
@@ -195,6 +204,17 @@ describe('refreshMember', () => {
     expect(saved.hash).toBe(cardHash(card({ expires: '2027-12-31' })));
     // Recomputed from the racer's revision, so it is strictly newer than the racer's.
     expect(saved.updatedAt).toBeGreaterThan(t1.getTime());
+  });
+
+  it('forgets the Google acknowledgement when the card changed during the update', async () => {
+    const { deps, data } = setup({ googleSynced: false });
+    deps.updateGoogle = async () => {
+      // While our PATCH was in flight, the card changed and another writer acknowledged it.
+      data.set('1234567', { hash: 'newer-hash', updatedAt: 99, googleHash: 'newer-hash' });
+      return 'updated';
+    };
+    await refreshMember(1234567, deps, t1);
+    expect(data.get('1234567')?.googleHash).toBeUndefined(); // repaired on a later refresh
   });
 
   it('retries only Google when Apple is current but Google never got the last version', async () => {

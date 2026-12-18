@@ -34,7 +34,9 @@ export interface PassStateStore {
     updatedAt: number,
     opts: { expectedUpdatedAt: number | null; applePushPending?: boolean; card?: MembershipCard },
   ): Promise<boolean>;
-  saveGoogleHash(serialNumber: string, hash: string): Promise<void>;
+  saveGoogleHash(serialNumber: string, hash: string): Promise<boolean>;
+  /** Forgets that Google is current, so the next refresh patches it again. */
+  clearGoogleHash(serialNumber: string): Promise<void>;
   /** Marks the Apple push for `hash` as delivered (no-op if the card has changed since). */
   clearApplePushPending(serialNumber: string, hash: string): Promise<void>;
   /** Stores the card snapshot for `hash` without touching sync flags (no-op if it changed since). */
