@@ -96,9 +96,12 @@ backend.registrationApi.addEnvironment('LOOKUP_TOKEN_SECRET_ARN', lookupTokenKey
 // Abuse controls
 // ---------------------------------------------------------------------------
 
-// Cap concurrent executions so a flood can't exhaust DynamoDB read capacity or
-// hammer LodgeMaster. Excess requests are throttled rather than queued.
-backend.registrationApi.resources.cfnResources.cfnFunction.reservedConcurrentExecutions = 10;
+// Cap concurrent executions so a flood can't run away with DynamoDB or
+// LodgeMaster traffic. Lookups only read DynamoDB (on demand), so the cap is
+// sized for a registration rush (load-tested: 10 throttled ~90% of 300
+// simultaneous lookups); the per-IP WAF rule below limits single sources.
+// Excess requests are throttled, and the app retries them.
+backend.registrationApi.resources.cfnResources.cfnFunction.reservedConcurrentExecutions = 100;
 
 // Per-IP rate limit in front of the (public, API-key) AppSync API.
 const wafStack = backend.createStack('RegistrationWaf');

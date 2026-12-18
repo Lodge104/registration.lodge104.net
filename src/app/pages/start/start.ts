@@ -1,7 +1,7 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormGroup, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { ApiService } from '../../api.service';
+import { ApiService, ServerBusyError } from '../../api.service';
 import { MemberSession } from '../../member-session';
 import { CONTACT_EMAIL } from '../../site-config';
 
@@ -95,7 +95,9 @@ export class Start {
     } catch (err) {
       console.error('lookupMember failed', err);
       this.notice.set(
-        `Something went wrong while looking you up. Please try again, or email ${CONTACT_EMAIL}.`,
+        err instanceof ServerBusyError
+          ? 'The site is very busy right now. Please wait a moment and try again.'
+          : `Something went wrong while looking you up. Please try again, or email ${CONTACT_EMAIL}.`,
       );
     } finally {
       this.loading.set(false);

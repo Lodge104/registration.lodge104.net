@@ -17,10 +17,16 @@
     </p>
 
     @if (loading()) {
-      <p class="text-base-content/60" role="status">Loading events…</p>
+      <div class="text-base-content/60 flex items-center gap-3 py-6" role="status">
+        <span class="loading loading-spinner loading-md" aria-hidden="true"></span>
+        <span>Loading events…</span>
+      </div>
     } @else if (error(); as message) {
       <div role="alert" class="alert alert-error alert-soft mb-6">
         <span>{{ message }}</span>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="retryLoad()">
+          Try again
+        </button>
       </div>
     } @else if (candidate() && activeOrdeal(); as ordeal) {
       <!-- Candidates holding an unfinished Ordeal can't pick another until it's over -->

@@ -2,7 +2,12 @@ import { CurrencyPipe, NgTemplateOutlet } from '@angular/common';
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormControl, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
-import { ApiService, type ActiveOrdeal, type RegistrationEvent } from '../../api.service';
+import {
+  ApiService,
+  ServerBusyError,
+  type ActiveOrdeal,
+  type RegistrationEvent,
+} from '../../api.service';
 import { MemberSession } from '../../member-session';
 import { CONTACT_EMAIL } from '../../site-config';
 
@@ -102,6 +107,18 @@ export class Events implements OnInit {
       await this.router.navigateByUrl('/');
       return;
     }
+    await this.loadEvents(token);
+  }
+
+  /** Reloads the events in place (a page refresh would lose the session). */
+  protected async retryLoad(): Promise<void> {
+    const token = this.session.lookupToken();
+    if (token && !this.loading()) await this.loadEvents(token);
+  }
+
+  private async loadEvents(token: string): Promise<void> {
+    this.error.set(null);
+    this.loading.set(true);
     try {
       const result = await this.api.listEvents(token);
       if (!result.success) {
@@ -119,7 +136,9 @@ export class Events implements OnInit {
     } catch (err) {
       console.error('listEvents failed', err);
       this.error.set(
-        `We could not load upcoming events. Please try again, or email ${CONTACT_EMAIL}.`,
+        err instanceof ServerBusyError
+          ? 'The site is very busy right now. Please wait a moment and try again.'
+          : `We could not load upcoming events. Please try again, or email ${CONTACT_EMAIL}.`,
       );
     } finally {
       this.loading.set(false);

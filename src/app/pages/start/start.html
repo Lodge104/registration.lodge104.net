@@ -47,8 +47,18 @@
       </div>
 
       <div class="card-actions justify-center">
-        <button type="submit" class="btn btn-secondary" [disabled]="loading()">
-          {{ loading() ? 'Looking you up…' : 'Continue' }}
+        <button
+          type="submit"
+          class="btn btn-secondary"
+          [disabled]="loading()"
+          [attr.aria-busy]="loading()"
+        >
+          @if (loading()) {
+            <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+            Looking you up…
+          } @else {
+            Continue
+          }
         </button>
       </div>
     </div>
@@ -141,8 +151,18 @@
       }
 
       <div class="card-actions justify-center">
-        <button type="submit" class="btn btn-secondary" [disabled]="loading()">
-          {{ loading() ? 'Looking you up…' : 'Continue' }}
+        <button
+          type="submit"
+          class="btn btn-secondary"
+          [disabled]="loading()"
+          [attr.aria-busy]="loading()"
+        >
+          @if (loading()) {
+            <span class="loading loading-spinner loading-sm" aria-hidden="true"></span>
+            Looking you up…
+          } @else {
+            Continue
+          }
         </button>
       </div>
     </div>

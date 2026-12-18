@@ -110,9 +110,11 @@ export class ApiService {
   }
 
   async lookupMember(args: LookupArgs): Promise<MemberLookup> {
-    const { data, errors } = await this.client.queries.lookupMember(args);
-    if (errors?.length || !data) throw new Error(describe(errors));
-    return data as MemberLookup;
+    return withRetry(async () => {
+      const { data, errors } = await this.client.queries.lookupMember(args);
+      if (errors?.length || !data) throw toError(errors);
+      return data as MemberLookup;
+    });
   }
 
   async sendPortalInvite(lookupToken: string, email: string): Promise<InviteResult> {
@@ -122,9 +124,11 @@ export class ApiService {
   }
 
   async listEvents(lookupToken: string): Promise<EventListResult> {
-    const { data, errors } = await this.client.queries.listEvents({ lookupToken });
-    if (errors?.length || !data) throw new Error(describe(errors));
-    const result = data as EventListResult;
+    const result = await withRetry(async () => {
+      const { data, errors } = await this.client.queries.listEvents({ lookupToken });
+      if (errors?.length || !data) throw toError(errors);
+      return data as EventListResult;
+    });
     return {
       ...result,
       events: (result.events ?? []).filter(Boolean),
@@ -156,4 +160,65 @@ export class ApiService {
 
 function describe(errors: ReadonlyArray<{ message: string }> | undefined): string {
   return errors?.map((e) => e.message).join('; ') || 'No response from the server.';
+}
+
+/** The service is overloaded (throttled or rate limited); retrying shortly may succeed. */
+export class ServerBusyError extends Error {
+  constructor(message = 'The server is busy.') {
+    super(message);
+    this.name = 'ServerBusyError';
+  }
+}
+
+const BUSY_PATTERN = /rate exceeded|throttl|too many requests|toomanyrequests|\b429\b/i;
+
+/**
+ * Whether a GraphQL error list or thrown error means "busy". AppSync reports a
+ * throttled Lambda resolver as `Lambda:IllegalArgument` (or a rate-exceeded
+ * message); the WAF rate limit answers with HTTP 429.
+ */
+export function isBusy(err: unknown): boolean {
+  if (err instanceof ServerBusyError) return true;
+  const list = Array.isArray(err) ? err : [err];
+  return list.some((e) => {
+    const { errorType, message, name } = (e ?? {}) as {
+      errorType?: unknown;
+      message?: unknown;
+      name?: unknown;
+    };
+    const text = [errorType, message, name].filter((v) => typeof v === 'string').join(' ');
+    return errorType === 'Lambda:IllegalArgument' || BUSY_PATTERN.test(text);
+  });
+}
+
+function toError(
+  errors: ReadonlyArray<{ message: string; errorType?: string }> | undefined,
+): Error {
+  return isBusy(errors ?? []) ? new ServerBusyError(describe(errors)) : new Error(describe(errors));
+}
+
+/** Delays (ms) before each retry of a busy, read-only request. */
+export const RETRY_DELAYS_MS = [500, 1500, 3000];
+
+/**
+ * Runs a read-only request, retrying with jittered backoff while the server is
+ * busy. Other failures are thrown at once. Only use for requests that are
+ * safe to repeat (no side effects).
+ */
+export async function withRetry<T>(
+  run: () => Promise<T>,
+  delays: readonly number[] = RETRY_DELAYS_MS,
+  sleep: (ms: number) => Promise<void> = (ms) => new Promise((r) => setTimeout(r, ms)),
+): Promise<T> {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await run();
+    } catch (err) {
+      const busy = isBusy(err);
+      if (!busy || attempt >= delays.length) {
+        throw busy && !(err instanceof ServerBusyError) ? new ServerBusyError() : err;
+      }
+      await sleep(delays[attempt] * (0.75 + Math.random() * 0.5));
+    }
+  }
 }
