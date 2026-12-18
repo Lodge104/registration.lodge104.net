@@ -87,6 +87,8 @@ async function issuedMemberIds(): Promise<number[]> {
 }
 
 export const handler = async (event: DynamoDBStreamEvent | ScheduledEvent): Promise<void> => {
+  // Sandboxes must not touch real Wallet objects with the shared production credentials.
+  if (process.env['WALLET_ENABLED'] !== 'true') return;
   const now = new Date();
   const ids =
     'Records' in event && Array.isArray(event.Records)

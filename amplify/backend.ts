@@ -257,7 +257,16 @@ if (sideEffectsEnabled) {
   });
 }
 
-// The URL is passed to the API function so it can build download links.
-backend.registrationApi.addEnvironment('WALLET_SERVICE_URL', walletUrl.url);
+// Wallet issuance and updates use the shared production Apple/Google credentials,
+// so, like the other side effects, they only run in branch deployments. The daily
+// schedule can't be conditional, so the updater/service check this flag instead.
+backend.walletService.addEnvironment('WALLET_ENABLED', String(sideEffectsEnabled));
+backend.walletUpdater.addEnvironment('WALLET_ENABLED', String(sideEffectsEnabled));
+
+// The URL is passed to the API function so it can build download links (branch only;
+// without it the API reports that wallet cards are unavailable).
+if (sideEffectsEnabled) {
+  backend.registrationApi.addEnvironment('WALLET_SERVICE_URL', walletUrl.url);
+}
 backend.registrationApi.addEnvironment('WALLET_LINK_SECRET_ARN', walletLinkKey.secretArn);
 walletLinkKey.grantRead(lambda);

@@ -56,6 +56,10 @@ const deps: WalletDeps = {
 };
 
 export const handler = async (event: APIGatewayProxyEventV2): Promise<APIGatewayProxyResultV2> => {
+  // Sandboxes must not issue passes with the shared production credentials.
+  if (process.env['WALLET_ENABLED'] !== 'true') {
+    return { statusCode: 503, body: 'Wallet cards are not available.' };
+  }
   const response = await handleWalletRequest(
     {
       method: event.requestContext.http.method,
