@@ -42,6 +42,13 @@ function memoryStore(initial?: Record<string, PassState>) {
 }
 
 describe('syncPassState', () => {
+  it('flags a pending Apple push when a download observes a changed card', async () => {
+    const { store, data } = memoryStore();
+    await syncPassState(card(), store, t0);
+    expect(data.get('1234567')?.applePushPending).toBeUndefined();
+    await syncPassState(card({ expires: '2027-12-31' }), store, t1);
+    expect(data.get('1234567')?.applePushPending).toBe(true);
+  });
   it('remembers a newly issued card, then reports it unchanged', async () => {
     const { store } = memoryStore();
     expect((await syncPassState(card(), store, t0)).kind).toBe('created');

@@ -50,6 +50,8 @@ export async function syncPassState(
   if (previous?.hash === hash) return { kind: 'unchanged', updatedAt: previous.updatedAt };
 
   const updatedAt = Math.floor(now.getTime() / 1000);
-  await store.save(serial, hash, updatedAt);
+  // A download only delivers the card to the downloader. If a card already existed,
+  // other Apple devices still hold the old one, so flag a push for the updater.
+  await store.save(serial, hash, updatedAt, { applePushPending: previous !== null });
   return { kind: previous ? 'changed' : 'created', updatedAt };
 }
