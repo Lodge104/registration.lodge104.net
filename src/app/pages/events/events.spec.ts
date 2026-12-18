@@ -21,6 +21,13 @@ const event = (over: Partial<RegistrationEvent> = {}): RegistrationEvent => ({
 });
 const LINK = 'https://members.oa-scouting.org/link/member?token=abc';
 
+/** A cell's text without the mobile-only field label. */
+function cellText(td: Element): string | undefined {
+  const copy = td.cloneNode(true) as Element;
+  copy.querySelectorAll('[data-mobile-label]').forEach((n) => n.remove());
+  return copy.textContent?.trim();
+}
+
 describe('Events', () => {
   const listEvents = vi.fn<ApiService['listEvents']>();
   const requestEventRegistrationLink = vi.fn<ApiService['requestEventRegistrationLink']>();
@@ -111,7 +118,7 @@ describe('Events', () => {
     const { el } = await setup(list([event()]));
     expect(listEvents).toHaveBeenCalledWith('signed-token');
     const row = el.querySelector('tbody tr')!;
-    const cells = [...row.querySelectorAll('td')].map((td) => td.textContent?.trim());
+    const cells = [...row.querySelectorAll('td')].map(cellText);
     expect(cells[0]).toBe('2027 NOAC');
     expect(cells[1]).toBe('Out of Council');
     expect(cells[2]).toBe('Mon, Jul 26 – Sun, Aug 1, 2027');
@@ -128,7 +135,7 @@ describe('Events', () => {
         }),
       ]),
     );
-    const cells = [...el.querySelectorAll('tbody td')].map((td) => td.textContent?.trim());
+    const cells = [...el.querySelectorAll('tbody td')].map(cellText);
     expect(cells[1]).toBe('—');
     // 00:00 UTC on Dec 18 is still Dec 17 in the lodge's time zone.
     expect(cells[2]).toBe('Thu, Dec 17, 2026');

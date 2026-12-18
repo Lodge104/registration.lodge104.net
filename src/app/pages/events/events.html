@@ -80,7 +80,7 @@
                   <span class="text-base-content/60 block">{{ event.location }}</span>
                 }
                 @if (event.registrationOpens; as opens) {
-                  <span class="badge badge-info badge-soft mt-1" data-testid="opens">
+                  <span class="badge badge-primary badge-soft mt-1" data-testid="opens">
                     Registration opens {{ formatOpens(opens) }}
                   </span>
                 }
@@ -246,19 +246,21 @@
             <tbody class="max-md:block">
               @for (event of rows; track event.id) {
                 <tr class="max-md:border-base-300 max-md:flex max-md:flex-col max-md:border-b max-md:p-4 max-md:last:border-b-0">
-                  <td class="font-bold max-md:order-1 max-md:p-0">{{ event.name }}</td>
-                  <td class="max-md:order-4 max-md:p-0">{{ event.location || '—' }}</td>
-                  <td class="whitespace-nowrap max-md:order-3 max-md:p-0">{{ formatDates(event) }}</td>
+                  <td class="font-bold max-md:order-1 max-md:p-0"><span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Event</span>{{ event.name }}</td>
+                  <td class="max-md:order-4 max-md:mt-2 max-md:p-0"><span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Location</span>{{ event.location || '—' }}</td>
+                  <td class="whitespace-nowrap max-md:order-3 max-md:mt-2 max-md:p-0"><span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Date</span>{{ formatDates(event) }}</td>
                   @if (hasDetails(rows)) {
                   <td class="max-md:order-5 max-md:p-0 max-md:empty:hidden">
                     @if (event.moreInfoUrl) {
-                    <a class="btn btn-secondary btn-sm whitespace-nowrap max-md:mt-2 max-md:btn-block" [href]="event.moreInfoUrl"
+                    <span class="text-base-content/60 mt-2 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Event details</span>
+                    <a class="btn btn-secondary btn-sm whitespace-nowrap max-md:btn-block" [href]="event.moreInfoUrl"
                       target="_blank"
                       rel="noopener noreferrer" data-testid="event-details">Learn more</a>
                     }
                   </td>
                   }
-                  <td class="text-right max-md:order-2 max-md:mt-2 max-md:mb-2 max-md:p-0 max-md:text-left">
+                  <td class="text-right max-md:order-2 max-md:mt-2 max-md:p-0 max-md:text-left">
+                    <span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Registration</span>
                     @if (event.alreadyRegistered) {
                       <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
                         Already registered
@@ -268,7 +270,7 @@
                       rel="noopener noreferrer" data-testid="section-register">Register</a>
                     } @else if (event.registrationOpens; as opens) {
                       <span
-                        class="badge badge-info badge-soft whitespace-nowrap"
+                        class="badge badge-primary badge-soft whitespace-nowrap"
                         data-testid="opens"
                       >
                         Opens {{ formatOpens(opens) }}
