@@ -14,8 +14,44 @@ export function qrValue(card: MembershipCard): string {
   return String(card.bsaPersonId);
 }
 
-/** OA red, matching the site's accent color (`#E31837`). */
-const BRAND_RED = 'rgb(227, 24, 55)';
+export interface CardColors {
+  /** Pass background, as `#rrggbb`. */
+  background: string;
+  /** Text and label color, as `#rrggbb`. */
+  text: string;
+  /** The card is light, so it needs the dark emblem instead of the white one. */
+  darkEmblem: boolean;
+}
+
+const WHITE = '#ffffff';
+const DARK = '#1f2933';
+
+/**
+ * The card's colors by level: Ordeal red (the lodge's `#e31837`), Brotherhood
+ * gold, Vigil silver. Gold and silver are light, so they use dark text and the
+ * dark emblem. Candidates and unknown levels keep the lodge red.
+ */
+export function cardColors(card: MembershipCard): CardColors {
+  const level = (card.honor ?? '').split(' ')[0].toLowerCase();
+  if (level === 'brotherhood') return { background: '#d4af37', text: DARK, darkEmblem: true };
+  if (level === 'vigil') return { background: '#c0c0c0', text: DARK, darkEmblem: true };
+  return { background: '#e31837', text: WHITE, darkEmblem: false };
+}
+
+/**
+ * The Google Wallet logo URL for `card`: the white emblem on the red card, or
+ * the dark one (`emblem-dark.png` beside it) on gold and silver cards.
+ */
+export function googleLogoUri(card: MembershipCard, logoUri: string | undefined) {
+  if (!logoUri) return undefined;
+  return cardColors(card).darkEmblem ? logoUri.replace(/emblem\.png$/, 'emblem-dark.png') : logoUri;
+}
+
+/** `#rrggbb` -> `rgb(r, g, b)`, the form Apple's pass.json uses. */
+function rgb(hex: string): string {
+  const n = Number.parseInt(hex.slice(1), 16);
+  return `rgb(${(n >> 16) & 255}, ${(n >> 8) & 255}, ${n & 255})`;
+}
 
 // ---------------------------------------------------------------------------
 // Apple Wallet (pass.json)
@@ -32,6 +68,7 @@ export interface ApplePassConfig {
 
 export function buildApplePass(card: MembershipCard, config: ApplePassConfig) {
   const field = (key: string, label: string, value: string) => ({ key, label, value });
+  const colors = cardColors(card);
   return {
     formatVersion: 1 as const,
     passTypeIdentifier: config.passTypeIdentifier,
@@ -41,9 +78,9 @@ export function buildApplePass(card: MembershipCard, config: ApplePassConfig) {
     organizationName: card.lodge,
     description: `${card.lodge} membership card`,
     logoText: card.lodge,
-    foregroundColor: 'rgb(255, 255, 255)',
-    labelColor: 'rgb(255, 255, 255)',
-    backgroundColor: BRAND_RED,
+    foregroundColor: rgb(colors.text),
+    labelColor: rgb(colors.text),
+    backgroundColor: rgb(colors.background),
     webServiceURL: config.webServiceURL,
     authenticationToken: config.authenticationToken,
     // An expired card is voided rather than removed, so it shows as expired.
@@ -60,7 +97,7 @@ export function buildApplePass(card: MembershipCard, config: ApplePassConfig) {
     generic: {
       primaryFields: [field('name', 'MEMBER', card.memberName)],
       secondaryFields: [
-        ...(card.honor ? [field('honor', 'HONOR', card.honor)] : []),
+        ...(card.honor ? [field('honor', 'LEVEL', card.honor)] : []),
         ...(card.chapter ? [field('chapter', 'CHAPTER', card.chapter)] : []),
       ],
       auxiliaryFields: card.expires ? [field('expires', 'EXPIRES', card.expires)] : [],
@@ -107,18 +144,18 @@ export function buildGoogleObject(
     cardTitle: { defaultValue: { language: 'en-US', value: card.lodge } },
     header: { defaultValue: { language: 'en-US', value: card.memberName } },
     subheader: { defaultValue: { language: 'en-US', value: 'Membership Card' } },
-    hexBackgroundColor: '#e31837',
+    hexBackgroundColor: cardColors(card).background,
     ...(options.logoUri
       ? {
           logo: {
-            sourceUri: { uri: options.logoUri },
+            sourceUri: { uri: googleLogoUri(card, options.logoUri) },
             contentDescription: { defaultValue: { language: 'en-US', value: card.lodge } },
           },
         }
       : {}),
     barcode: { type: 'QR_CODE', value: qrValue(card), alternateText: qrValue(card) },
     textModulesData: [
-      ...(card.honor ? [text('honor', 'Honor', card.honor)] : []),
+      ...(card.honor ? [text('honor', 'Level', card.honor)] : []),
       ...(card.chapter ? [text('chapter', 'Chapter', card.chapter)] : []),
       ...(card.expires ? [text('expires', 'Expires', card.expires)] : []),
     ],

@@ -4,6 +4,8 @@ import {
   buildApplePass,
   buildGoogleClass,
   buildGoogleObject,
+  cardColors,
+  googleLogoUri,
   googleObjectId,
   qrValue,
 } from './wallet-pass';
@@ -25,6 +27,44 @@ const apple = {
   authenticationToken: 'a'.repeat(32),
 };
 const google = { issuerId: '3388000000012345678', classSuffix: 'lodge104_membership' };
+
+describe('card color by level', () => {
+  const levels: [string | null, string, string, boolean][] = [
+    ['Ordeal Honor', '#e31837', '#ffffff', false],
+    ['Brotherhood Honor', '#d4af37', '#1f2933', true],
+    ['Vigil Honor', '#c0c0c0', '#1f2933', true],
+    [null, '#e31837', '#ffffff', false], // candidate / unknown level keeps the lodge red
+  ];
+
+  it.each(levels)('%s -> %s', (honor, background, text, darkEmblem) => {
+    expect(cardColors(card({ honor }))).toEqual({ background, text, darkEmblem });
+  });
+
+  it('uses the dark emblem on light cards and the white one on red', () => {
+    const url = 'https://registration.lodge104.net/wallet/emblem.png';
+    expect(googleLogoUri(card({ honor: 'Vigil Honor' }), url)).toBe(
+      'https://registration.lodge104.net/wallet/emblem-dark.png',
+    );
+    expect(googleLogoUri(card({ honor: 'Brotherhood Honor' }), url)).toContain('emblem-dark.png');
+    expect(googleLogoUri(card({ honor: 'Ordeal Honor' }), url)).toBe(url);
+    expect(googleLogoUri(card(), undefined)).toBeUndefined();
+    const obj = buildGoogleObject(card({ honor: 'Vigil Honor' }), google, { logoUri: url });
+    expect(obj.logo?.sourceUri.uri).toContain('emblem-dark.png');
+  });
+
+  it('colors both wallets the same way', () => {
+    const gold = card({ honor: 'Brotherhood Honor' });
+    expect(buildApplePass(gold, apple)).toMatchObject({
+      backgroundColor: 'rgb(212, 175, 55)',
+      foregroundColor: 'rgb(31, 41, 51)',
+      labelColor: 'rgb(31, 41, 51)',
+    });
+    expect(buildGoogleObject(gold, google).hexBackgroundColor).toBe('#d4af37');
+    expect(buildApplePass(card({ honor: 'Ordeal Honor' }), apple).backgroundColor).toBe(
+      'rgb(227, 24, 55)',
+    );
+  });
+});
 
 describe('QR code', () => {
   it('encodes the Scouting member ID in both wallets', () => {

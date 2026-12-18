@@ -1,9 +1,9 @@
 import { createHmac, timingSafeEqual } from 'node:crypto';
 import { PKPass } from 'passkit-generator';
 import type { MembershipCard } from '../registration-api/membership-card';
-import { type ApplePassConfig, buildApplePass } from '../registration-api/wallet-pass';
+import { type ApplePassConfig, buildApplePass, cardColors } from '../registration-api/wallet-pass';
 import type { AppleCredentials } from './credentials';
-import { PASS_IMAGES } from './pass-images.generated';
+import { PASS_IMAGES, PASS_LOGOS_DARK } from './pass-images.generated';
 
 /**
  * Apple Wallet: signed .pkpass files and the per-pass authentication tokens
@@ -50,7 +50,8 @@ export function signApplePass(
   const { generic, barcodes, ...props } = def;
 
   const pass = new PKPass(
-    { ...PASS_IMAGES },
+    // Light (gold/silver) cards get the dark emblem for their logo.
+    { ...PASS_IMAGES, ...(cardColors(card).darkEmblem ? PASS_LOGOS_DARK : {}) },
     {
       wwdr: creds.wwdr,
       signerCert: creds.signerCert,
