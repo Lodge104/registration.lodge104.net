@@ -40,11 +40,14 @@ export type SyncOutcome =
   | { kind: 'changed'; updatedAt: number };
 
 /**
- * Next change cursor for a pass: wall-clock milliseconds, but always strictly greater
- * than the previous value, so two distinct versions never share a cursor.
+ * Next change cursor for a pass, in milliseconds but always a whole second, and
+ * strictly greater than the previous value. Whole seconds matter because the
+ * HTTP Last-Modified / If-Modified-Since validator only has one-second
+ * resolution: every revision must land in a different second to be distinguishable.
  */
 export function nextRevision(previous: number | undefined, now: Date): number {
-  return Math.max(now.getTime(), (previous ?? 0) + 1);
+  const wholeSecond = Math.floor(now.getTime() / 1000) * 1000;
+  return Math.max(wholeSecond, Math.floor((previous ?? 0) / 1000) * 1000 + 1000);
 }
 
 export async function syncPassState(
