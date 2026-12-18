@@ -222,6 +222,14 @@ describe('LLD weekend', () => {
     expect(ids({ Positions: 'Lodge Chief (Lodge)' }, new Set([2]))).toEqual(['1', '2']);
   });
 
+  it("keeps the day event when the leaders' replacement is not actually available", () => {
+    const leader = { Positions: 'Lodge Chief (Lodge)' };
+    const closed = { ...leaders, onlineRegEndDate: '2027-08-15T00:00:00.0000000' };
+    const off = { ...leaders, isOnlineRegEnabled: false };
+    expect(eligibleEvents([closed, day], leader, now).map((e) => e.id)).toEqual(['2']);
+    expect(eligibleEvents([off, day], leader, now).map((e) => e.id)).toEqual(['2']);
+  });
+
   it('does not hide a day event on another weekend', () => {
     const later = {
       ...day,

@@ -742,7 +742,7 @@ export async function requestEventRegistrationLink(
     !event ||
     !isEventEligible(event, member, now, DUES_TIMEZONE) ||
     (!registered.has(event.id as number) &&
-      isHiddenLldDayEvent(event, allEvents, member, DUES_TIMEZONE))
+      isHiddenLldDayEvent(event, allEvents, member, now, DUES_TIMEZONE))
   ) {
     return linkFailure('Registration for that event is not open right now.');
   }

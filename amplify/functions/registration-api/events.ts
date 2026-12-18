@@ -397,12 +397,15 @@ export function isLldLeaderEvent(event: EventItem, timeZone = 'America/New_York'
 /**
  * For a qualifying leader, the single-day LLD event (flagged isLld or of type
  * LLD) on the same weekend as a leaders' LLD event is hidden, since the
- * leaders' event replaces it.
+ * leaders' event replaces it. It is only hidden while the replacement is really
+ * available to this member at `now` (listable: online registration on, window not
+ * closed, not past); otherwise the member would be left with neither event.
  */
 export function isHiddenLldDayEvent(
   event: EventItem,
   allEvents: Iterable<EventItem>,
   member: EventMember,
+  now: Date,
   timeZone = 'America/New_York',
 ): boolean {
   if (!isLldLeader(member)) return false;
@@ -411,6 +414,7 @@ export function isHiddenLldDayEvent(
   if (!dates || dates[0] !== dates[1]) return false; // only single-day events
   for (const other of allEvents) {
     if (other.id === event.id || !isLldLeaderEvent(other, timeZone)) continue;
+    if (!isEventListable(other, member, now, timeZone)) continue;
     const span = localDates(other, timeZone);
     if (span && dates[0] >= span[0] && dates[0] <= span[1]) return true;
   }
@@ -528,7 +532,8 @@ export function eligibleEvents(
       // they already registered for it, so the registration stays visible).
       .filter(
         (e) =>
-          registeredEventIds.has(e.id as number) || !isHiddenLldDayEvent(e, all, member, timeZone),
+          registeredEventIds.has(e.id as number) ||
+          !isHiddenLldDayEvent(e, all, member, now, timeZone),
       )
       .map((e) => ({
         id: String(e.id),
