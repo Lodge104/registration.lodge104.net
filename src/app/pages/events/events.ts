@@ -323,6 +323,9 @@ export class Events implements OnInit {
       const email = this.emailControl.value.trim();
       const result = await this.api.sendPortalInvite(token, email);
       if (result.success) {
+        // The session may have moved on (cleared, or replaced by another member's
+        // lookup) while the request ran; never write the old member back into it.
+        if (this.session.lookupToken() !== token) return;
         const sent = result.email ?? email;
         this.sentTo.set(sent);
         this.inviteDone.set(true);

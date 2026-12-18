@@ -522,6 +522,25 @@ describe('Events', () => {
       expect(el.querySelector('.modal')?.textContent).toContain('valid email');
     });
 
+    it('does not write the old member back when the session changed during the request', async () => {
+      let finish!: (v: Awaited<ReturnType<ApiService['sendPortalInvite']>>) => void;
+      sendPortalInvite.mockReturnValue(new Promise((r) => (finish = r)));
+      const { el, settle } = await setup(list([event()]), 'signed-token', 'CREATE_ACCOUNT', null);
+      sidebar(el).querySelector('button')!.click();
+      await settle();
+      form(el).dispatchEvent(new Event('submit'));
+      await settle();
+
+      const session = TestBed.inject(MemberSession);
+      session.set('new-member-token', 'Sam', 'ACCOUNT_ACTIVE', 'sam@example.com', true);
+      finish({ success: true, message: 'ok', email: 'pat@example.com', expiresAt: null });
+      await settle();
+
+      expect(session.lookupToken()).toBe('new-member-token');
+      expect(session.firstName()).toBe('Sam');
+      expect(session.action()).toBe('ACCOUNT_ACTIVE');
+    });
+
     it('keeps the modal open and shows the message when the invite fails', async () => {
       sendPortalInvite.mockResolvedValue({
         success: false,
