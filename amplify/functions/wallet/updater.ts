@@ -11,6 +11,7 @@ import {
   deleteRegistration,
   loadPassState,
   pushTargets,
+  saveCardSnapshot,
   saveGoogleHash,
   savePassState,
 } from './registry';
@@ -29,7 +30,13 @@ const WALLET_TABLE = process.env['WALLET_TABLE_NAME'] ?? '';
 const ddb = new DynamoDBClient({});
 
 const deps: RefreshDeps = {
-  state: { load: loadPassState, save: savePassState, saveGoogleHash, clearApplePushPending },
+  state: {
+    load: loadPassState,
+    save: savePassState,
+    saveGoogleHash,
+    clearApplePushPending,
+    saveCardSnapshot,
+  },
   loadCard,
   pushApple: async (serial) => {
     const creds = await loadAppleCredentials();

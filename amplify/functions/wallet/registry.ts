@@ -175,6 +175,27 @@ export async function clearApplePushPending(serialNumber: string, hash: string):
     });
 }
 
+export async function saveCardSnapshot(
+  serialNumber: string,
+  hash: string,
+  card: MembershipCard,
+): Promise<void> {
+  await ddb
+    .send(
+      new UpdateCommand({
+        TableName: walletTable(),
+        Key: { pk: `PASS#${serialNumber}`, sk: 'STATE' },
+        UpdateExpression: 'SET card = :c',
+        ConditionExpression: 'attribute_exists(pk) AND #hash = :h',
+        ExpressionAttributeNames: { '#hash': 'hash' },
+        ExpressionAttributeValues: { ':h': hash, ':c': JSON.stringify(card) },
+      }),
+    )
+    .catch((err: unknown) => {
+      if ((err as { name?: string }).name !== 'ConditionalCheckFailedException') throw err;
+    });
+}
+
 export async function saveGoogleHash(serialNumber: string, hash: string): Promise<void> {
   await ddb
     .send(

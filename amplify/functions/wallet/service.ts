@@ -252,7 +252,10 @@ async function latestPass(
   if (!(await authorized(req, deps, serial))) return empty(401);
 
   const now = deps.now();
-  const card = await deps.loadCard(Number(serial), now);
+  const loaded = await deps.loadCard(Number(serial), now);
+  // Record gone: hand devices the voided version of the card we issued, not a 404.
+  const issued = loaded ? null : (await deps.state.load(serial))?.card;
+  const card = loaded ?? (issued ? { ...issued, active: false } : null);
   if (!card) return empty(404);
 
   const outcome = await deps.syncState(card, now);

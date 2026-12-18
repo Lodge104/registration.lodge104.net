@@ -37,6 +37,7 @@ function setup(over: Partial<WalletDeps> = {}) {
       save: async (s, hash, updatedAt) => void states.set(s, { hash, updatedAt }),
       saveGoogleHash: async () => undefined,
       clearApplePushPending: async () => undefined,
+      saveCardSnapshot: async () => undefined,
     },
     syncState: vi.fn(async () => ({ kind: 'unchanged' as const, updatedAt: 1_800_000_000 })),
     saveRegistration: vi.fn(

@@ -44,6 +44,10 @@ export async function refreshMember(
   if (!card) return 'no-record';
 
   const hash = cardHash(card);
+  // Passes issued before snapshots existed get one now, so a later deletion can void them.
+  if (loaded && !previous.card && previous.hash === hash) {
+    await deps.state.saveCardSnapshot(serial, hash, loaded);
+  }
   const appleStale = hash !== previous.hash || previous.applePushPending === true;
   const googleStale = previous.googleHash !== hash;
   if (!appleStale && !googleStale) return 'unchanged';

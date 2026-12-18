@@ -34,6 +34,10 @@ function memoryStore(initial?: Record<string, PassState>) {
         data.set(s, rest);
       }
     },
+    saveCardSnapshot: async (s, hash, snapshot) => {
+      const cur = data.get(s);
+      if (cur && cur.hash === hash) data.set(s, { ...cur, card: snapshot });
+    },
     saveGoogleHash: async (s, hash) => {
       const cur = data.get(s);
       if (cur && cur.hash === hash) data.set(s, { ...cur, googleHash: hash });
@@ -188,6 +192,13 @@ describe('refreshMember', () => {
     expect(calls).toMatchObject({ apple: 1, google: 1 });
     expect(data.get('1234567')?.hash).toBe(cardHash({ ...card(), active: false }));
     expect(data.get('1234567')?.card?.active).toBe(false);
+  });
+
+  it('backfills a card snapshot for passes issued before snapshots existed', async () => {
+    const { deps, data } = setup({});
+    expect(data.get('1234567')?.card).toBeUndefined();
+    expect(await refreshMember(1234567, deps, t1)).toBe('unchanged');
+    expect(data.get('1234567')?.card).toEqual(card());
   });
 
   it('reports a member whose record is gone', async () => {

@@ -32,6 +32,8 @@ export interface PassStateStore {
   saveGoogleHash(serialNumber: string, hash: string): Promise<void>;
   /** Marks the Apple push for `hash` as delivered (no-op if the card has changed since). */
   clearApplePushPending(serialNumber: string, hash: string): Promise<void>;
+  /** Stores the card snapshot for `hash` without touching sync flags (no-op if it changed since). */
+  saveCardSnapshot(serialNumber: string, hash: string, card: MembershipCard): Promise<void>;
 }
 
 export type SyncOutcome =

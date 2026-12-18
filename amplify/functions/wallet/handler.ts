@@ -8,6 +8,7 @@ import {
   clearApplePushPending,
   deleteRegistration,
   loadPassState,
+  saveCardSnapshot,
   saveGoogleHash,
   savePassState,
   saveRegistration,
@@ -37,6 +38,7 @@ const state = {
   save: savePassState,
   saveGoogleHash,
   clearApplePushPending,
+  saveCardSnapshot,
 };
 
 const deps: WalletDeps = {
