@@ -14,6 +14,7 @@ import {
   eligibleEvents,
   isCandidate,
   isEventEligible,
+  isHiddenLldDayEvent,
   registeredEventIds,
   registrationRefs,
   paymentSummary,
@@ -191,6 +192,8 @@ interface MemberRecord {
   EmailPrimaryAddress?: string | null;
   Chapter?: string | null;
   Level?: string | null;
+  /** Comma-separated "Title (Unit)" positions. */
+  Positions?: string | null;
 }
 
 interface LookupArgs {
@@ -655,7 +658,7 @@ async function loadEvents(): Promise<EventItem[]> {
         ProjectionExpression:
           'id, #name, #type, chapter, eventLocation, startDateTime, endDateTime, isModernEvent, ' +
           'isOnlineRegEnabled, isHiddenFromCalendar, isCalendarOnly, isOrdealInduction, ' +
-          'isVigilInduction, onlineRegStartDate, onlineRegEndDate, moreInfoUrl, registrationUrlMember',
+          'isVigilInduction, onlineRegStartDate, onlineRegEndDate, moreInfoUrl, registrationUrlMember, isLld',
         ExpressionAttributeNames: { '#name': 'name', '#type': 'type' },
         ExclusiveStartKey,
       }),
@@ -722,7 +725,12 @@ export async function requestEventRegistrationLink(
   // are already registered for, or (candidates) while holding another Ordeal.
   const { allEvents, registered, activeOrdeal } = await memberEventContext(member, now);
   const event = allEvents.find((e) => e.id === Number(eventId));
-  if (!event || !isEventEligible(event, member, now, DUES_TIMEZONE)) {
+  if (
+    !event ||
+    !isEventEligible(event, member, now, DUES_TIMEZONE) ||
+    (!registered.has(event.id as number) &&
+      isHiddenLldDayEvent(event, allEvents, member, DUES_TIMEZONE))
+  ) {
     return linkFailure('Registration for that event is not open right now.');
   }
   switch (registrationState(Number(eventId), member, registered, activeOrdeal)) {

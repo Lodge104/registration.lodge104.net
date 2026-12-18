@@ -25,12 +25,16 @@ export interface EventItem {
   moreInfoUrl?: string | null;
   /** Where members register for events without online registration (e.g. Conclave). */
   registrationUrlMember?: string | null;
+  /** LodgeMaster's Lodge Leadership Development flag. */
+  isLld?: boolean;
 }
 
 /** What the member's record contributes to eligibility. */
 export interface EventMember {
   Chapter?: string | null;
   Level?: string | null;
+  /** member_data `Positions`: comma-separated "Title (Unit)" entries. */
+  Positions?: string | null;
 }
 
 /** What the page shows for one event. `id` is a string to match the GraphQL schema. */
@@ -301,6 +305,99 @@ export function isVigilMember(member: EventMember): boolean {
   return same(member.Level, 'Vigil');
 }
 
+/**
+ * Position titles from member_data `Positions`, e.g.
+ * "Website Chairman (Website Committee), Chapter Chief (Ilau Machque)" ->
+ * ["website chairman", "chapter chief"]. The unit in parentheses is dropped.
+ */
+export function positionTitles(positions: string | null | undefined): string[] {
+  return (positions ?? '')
+    .split(/,(?![^()]*\))/)
+    .map((p) =>
+      p
+        .replace(/\([^)]*\)\s*$/, '')
+        .replace(/\s+/g, ' ')
+        .trim()
+        .toLowerCase(),
+    )
+    .filter(Boolean);
+}
+
+/**
+ * Positions that make a member eligible for the leaders' LLD event. Matched on
+ * the title, covering every variation in member_data:
+ *   - Chapter Chief, Chapter Adviser,
+ *   - Lodge Chief, Lodge Adviser,
+ *   - Lodge Vice Chiefs ("Vice Chief Administration", ...),
+ *   - Lodge Vice Chief Advisers ("Associate Adviser - Administration", ...),
+ *   - committee and subcommittee chairmen ("... Chairman", "... Chair"),
+ *   - committee advisers ("... Adviser", e.g. "Food Committee Adviser"),
+ *   - Council Scout Executive, Lodge Staff Adviser and Chapter Staff Adviser.
+ * Not included: chapter vice chiefs and associate advisers ("Ch VC ...",
+ * "Ch Assoc Adviser ..."), Past Lodge Chief, Supreme Chief of the Fire,
+ * members and Unit OA Reps.
+ */
+export function isLldLeaderTitle(title: string): boolean {
+  const t = title.trim().toLowerCase();
+  if (t === 'chapter chief' || t === 'chapter adviser') return true;
+  if (t === 'lodge chief' || t === 'lodge adviser') return true;
+  if (t === 'council scout executive') return true;
+  if (t === 'lodge staff adviser' || t === 'chapter staff adviser') return true;
+  if (/^(ch|chapter)\b/.test(t)) return false; // other chapter positions
+  if (/^vice chief\b/.test(t)) return true;
+  if (/^associate adviser\b/.test(t)) return true;
+  if (/\b(chairman|chair)$/.test(t)) return true;
+  if (/\badviser$/.test(t)) return true;
+  return false;
+}
+
+/** Whether `member` holds a position that qualifies them for the leaders' LLD event. */
+export function isLldLeader(member: EventMember): boolean {
+  return positionTitles(member.Positions).some(isLldLeaderTitle);
+}
+
+/** The event's first and last lodge-local calendar dates (YYYY-MM-DD). */
+function localDates(event: EventItem, timeZone: string): [string, string] | null {
+  const start = parseEventTime(event.startDateTime, timeZone);
+  const end = parseEventTime(event.endDateTime, timeZone) ?? start;
+  if (!start || !end) return null;
+  const day = (d: Date) => d.toLocaleDateString('en-CA', { timeZone });
+  return [day(start), day(end)];
+}
+
+/**
+ * The leaders' LLD event: flagged isLld and running past one calendar day
+ * (e.g. the Friday-to-Saturday LEC/LLD), as opposed to the Saturday-only LLD.
+ */
+export function isLldLeaderEvent(event: EventItem, timeZone = 'America/New_York'): boolean {
+  if (event.isLld !== true) return false;
+  const dates = localDates(event, timeZone);
+  return !!dates && dates[0] !== dates[1];
+}
+
+/**
+ * For a qualifying leader, the single-day LLD event (flagged isLld or of type
+ * LLD) on the same weekend as a leaders' LLD event is hidden, since the
+ * leaders' event replaces it.
+ */
+export function isHiddenLldDayEvent(
+  event: EventItem,
+  allEvents: Iterable<EventItem>,
+  member: EventMember,
+  timeZone = 'America/New_York',
+): boolean {
+  if (!isLldLeader(member)) return false;
+  if (event.isLld !== true && !same(event.type, 'LLD')) return false;
+  const dates = localDates(event, timeZone);
+  if (!dates || dates[0] !== dates[1]) return false; // only single-day events
+  for (const other of allEvents) {
+    if (other.id === event.id || !isLldLeaderEvent(other, timeZone)) continue;
+    const span = localDates(other, timeZone);
+    if (span && dates[0] >= span[0] && dates[0] <= span[1]) return true;
+  }
+  return false;
+}
+
 /** "Candidate" is a member who has not yet completed their Ordeal. */
 export function isCandidate(member: EventMember): boolean {
   return same(member.Level, 'Candidate');
@@ -319,7 +416,9 @@ export function isCandidate(member: EventMember): boolean {
  *   - candidates only see Ordeal inductions,
  *   - Vigil inductions only for Vigil-level members. An event whose
  *     isVigilInduction is missing or not a boolean is never offered, since its
- *     classification is unknown.
+ *     classification is unknown,
+ *   - the leaders' LLD event (isLld, more than one day) only for members with
+ *     a qualifying position (see isLldLeaderTitle).
  */
 export function isEventListable(
   event: EventItem,
@@ -350,6 +449,9 @@ export function isEventListable(
   if (typeof event.isVigilInduction !== 'boolean') return false;
   if (event.isVigilInduction && !isVigilMember(member)) return false;
 
+  // The leaders' LLD event is only for members holding a qualifying position.
+  if (isLldLeaderEvent(event, timeZone) && !isLldLeader(member)) return false;
+
   return true;
 }
 
@@ -374,32 +476,41 @@ export function eligibleEvents(
   registeredEventIds: ReadonlySet<number> = new Set(),
   balances: ReadonlyMap<number, PaymentSummary> = new Map(),
 ): EligibleEvent[] {
-  return [...events]
-    .filter(
-      (e) =>
-        isEventListable(e, member, now, timeZone) || isSectionListable(e, member, now, timeZone),
-    )
-    .map((e) => ({
-      id: String(e.id),
-      name: (e.name as string).trim(),
-      location: e.eventLocation?.trim() || null,
-      startDateTime: e.startDateTime as string,
-      endDateTime: e.endDateTime ?? null,
-      alreadyRegistered: registeredEventIds.has(e.id as number),
-      chapterEvent: isChapterEvent(e),
-      nationalEvent: isNationalEvent(e),
-      moreInfoUrl: safeInfoUrl(e.moreInfoUrl),
-      sectionEvent: isSectionEvent(e),
-      registrationUrl: isSectionEvent(e) ? safeInfoUrl(e.registrationUrlMember) : null,
-      balanceDue: balances.get(e.id as number)?.balanceDue ?? null,
-      totalFee: balances.get(e.id as number)?.totalFee ?? null,
-      payments: balances.get(e.id as number)?.payments ?? [],
-      registrationOpens:
-        isSectionEvent(e) || isEventEligible(e, member, now, timeZone)
-          ? null
-          : (e.onlineRegStartDate as string).slice(0, 10),
-    }))
-    .sort((a, b) => a.startDateTime.localeCompare(b.startDateTime));
+  const all = [...events];
+  return (
+    all
+      .filter(
+        (e) =>
+          isEventListable(e, member, now, timeZone) || isSectionListable(e, member, now, timeZone),
+      )
+      // Leaders get the leaders' LLD instead of that weekend's day LLD (kept if
+      // they already registered for it, so the registration stays visible).
+      .filter(
+        (e) =>
+          registeredEventIds.has(e.id as number) || !isHiddenLldDayEvent(e, all, member, timeZone),
+      )
+      .map((e) => ({
+        id: String(e.id),
+        name: (e.name as string).trim(),
+        location: e.eventLocation?.trim() || null,
+        startDateTime: e.startDateTime as string,
+        endDateTime: e.endDateTime ?? null,
+        alreadyRegistered: registeredEventIds.has(e.id as number),
+        chapterEvent: isChapterEvent(e),
+        nationalEvent: isNationalEvent(e),
+        moreInfoUrl: safeInfoUrl(e.moreInfoUrl),
+        sectionEvent: isSectionEvent(e),
+        registrationUrl: isSectionEvent(e) ? safeInfoUrl(e.registrationUrlMember) : null,
+        balanceDue: balances.get(e.id as number)?.balanceDue ?? null,
+        totalFee: balances.get(e.id as number)?.totalFee ?? null,
+        payments: balances.get(e.id as number)?.payments ?? [],
+        registrationOpens:
+          isSectionEvent(e) || isEventEligible(e, member, now, timeZone)
+            ? null
+            : (e.onlineRegStartDate as string).slice(0, 10),
+      }))
+      .sort((a, b) => a.startDateTime.localeCompare(b.startDateTime))
+  );
 }
 
 /**

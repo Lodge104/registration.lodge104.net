@@ -4,6 +4,9 @@ import {
   activeOrdealRegistration,
   balanceDue,
   eligibleEvents,
+  isLldLeader,
+  isLldLeaderTitle,
+  positionTitles,
   mergeBilling,
   isCandidate,
   isEventEligible,
@@ -90,6 +93,111 @@ describe('mergeBilling', () => {
       payments: [],
     });
     expect(mergeBilling(null, {})).toBeNull();
+  });
+});
+
+describe('LLD leaders', () => {
+  it('reads position titles without their unit', () => {
+    expect(
+      positionTitles('Website Chairman (Website Committee), Chapter Chief (Ilau Machque)'),
+    ).toEqual(['website chairman', 'chapter chief']);
+    expect(positionTitles('')).toEqual([]);
+    expect(positionTitles(null)).toEqual([]);
+  });
+
+  it('accepts the qualifying positions', () => {
+    for (const t of [
+      'Chapter Chief',
+      'Chapter Adviser',
+      'Lodge Chief',
+      'Lodge Adviser',
+      'Vice Chief Program',
+      'Associate Adviser - Finance',
+      'Patch Committee Chairman',
+      'AIA - Dance Subcommittee Chairman',
+      'Unit Elections Committee Chair',
+      'Food Committee Adviser',
+      'Training Adviser',
+      'Council Scout Executive',
+      'Lodge Staff Adviser',
+      'Chapter Staff Adviser',
+    ]) {
+      expect(isLldLeaderTitle(t), t).toBe(true);
+    }
+  });
+
+  it('rejects other positions', () => {
+    for (const t of [
+      'Ch VC Administration',
+      'Ch Assoc Adviser - Program',
+      'Past Lodge Chief',
+      'Supreme Chief of the Fire',
+      'Ceremony Team Member',
+      'Founders Award Committee Member',
+      'Unit OA Rep',
+    ]) {
+      expect(isLldLeaderTitle(t), t).toBe(false);
+    }
+  });
+
+  it('qualifies a member if any one position does', () => {
+    expect(isLldLeader({ Positions: 'Ch VC Finance (Netami), Chapter Chief (Netami)' })).toBe(true);
+    expect(isLldLeader({ Positions: 'Ch VC Finance (Netami)' })).toBe(false);
+    expect(isLldLeader({})).toBe(false);
+  });
+});
+
+describe('LLD weekend', () => {
+  const now = new Date('2027-09-01T12:00:00Z');
+  const base: Partial<EventItem> = {
+    isModernEvent: true,
+    isOnlineRegEnabled: true,
+    isVigilInduction: false,
+    type: 'LLD',
+    isLld: true,
+    onlineRegStartDate: '2027-08-01T00:00:00.0000000',
+    onlineRegEndDate: '2027-11-15T00:00:00.0000000',
+  };
+  // Friday evening to Saturday (leaders) and Saturday only (everyone).
+  const leaders: EventItem = {
+    ...base,
+    id: 1,
+    name: '2027 LEC/LLD',
+    startDateTime: '2027-11-19T22:00:00.0000000Z',
+    endDateTime: '2027-11-21T01:00:00.0000000Z',
+  };
+  const day: EventItem = {
+    ...base,
+    id: 2,
+    name: '2027 LLD',
+    startDateTime: '2027-11-20T13:00:00.0000000Z',
+    endDateTime: '2027-11-20T22:00:00.0000000Z',
+  };
+  const ids = (m: { Positions?: string }, registered = new Set<number>()) =>
+    eligibleEvents([leaders, day], m, now, undefined, registered).map((e) => e.id);
+
+  it("shows leaders the leaders event and hides that weekend's day event", () => {
+    expect(ids({ Positions: 'Lodge Chief (Lodge)' })).toEqual(['1']);
+  });
+
+  it('shows everyone else only the day event', () => {
+    expect(ids({ Positions: 'Ch VC Program (Kiowa)' })).toEqual(['2']);
+    expect(ids({})).toEqual(['2']);
+  });
+
+  it('keeps a day event a leader already registered for', () => {
+    expect(ids({ Positions: 'Lodge Chief (Lodge)' }, new Set([2]))).toEqual(['1', '2']);
+  });
+
+  it('does not hide a day event on another weekend', () => {
+    const later = {
+      ...day,
+      id: 3,
+      startDateTime: '2027-12-04T13:00:00.0000000Z',
+      endDateTime: '2027-12-04T22:00:00.0000000Z',
+    };
+    const r = eligibleEvents([leaders, day, later], { Positions: 'Lodge Chief (Lodge)' }, now);
+    expect(r.map((e) => e.id)).toEqual(['1', '3']);
   });
 });
 
