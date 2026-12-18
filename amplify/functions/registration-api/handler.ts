@@ -498,18 +498,27 @@ async function eventEligibleMember(
  * registration. If both fail, the error propagates rather than guessing "not
  * registered", which could offer a duplicate or a second Ordeal.
  */
-async function loadRegisteredEventIds(member: MemberRecord): Promise<Set<number>> {
+async function loadRegisteredEventIds(member: MemberRecord): Promise<RegisteredEvents> {
   try {
     return await loadRegisteredEventIdsFromLodgeMaster(member);
   } catch (err) {
     console.warn('LodgeMaster registration lookup failed; using the attendees table', {
       reason: err instanceof Error ? err.message : 'unknown',
     });
-    return loadRegisteredEventIdsFromTable(member.BsaPersonId);
+    // The table has no registration references, so balances use synced billing only.
+    return { ids: await loadRegisteredEventIdsFromTable(member.BsaPersonId), refs: null };
   }
 }
 
-async function loadRegisteredEventIdsFromLodgeMaster(member: MemberRecord): Promise<Set<number>> {
+/** Registered event ids, plus LodgeMaster's registration references when it was the source. */
+interface RegisteredEvents {
+  ids: Set<number>;
+  refs: ReadonlyMap<number, number> | null;
+}
+
+async function loadRegisteredEventIdsFromLodgeMaster(
+  member: MemberRecord,
+): Promise<RegisteredEvents> {
   if (!member.OalmId) throw new Error('Member record has no LodgeMaster ID');
   const registrations = await callLodgeMaster<unknown>(
     'GET',
@@ -520,70 +529,63 @@ async function loadRegisteredEventIdsFromLodgeMaster(member: MemberRecord): Prom
   // LodgeMaster answers with a JSON array; anything else is a bad response,
   // not "no registrations".
   if (!Array.isArray(registrations)) throw new Error('Unexpected LodgeMaster response');
-  return registeredEventIds(registrations);
+  return { ids: registeredEventIds(registrations), refs: registrationRefs(registrations) };
 }
 
 /**
  * Amount owed per registered, still-listed event (eventId -> dollars), read live
  * from LodgeMaster. Best effort: a failure just leaves that event's balance
- * unknown, since it's informational and must not break the dashboard.
+ * unknown, since it's informational and must not break the dashboard. Reuses the
+ * registration references from the history already fetched for the member context
+ * (null when that came from the synced table, so only synced billing is used), and
+ * does nothing when no listed national registration needs billing.
  */
 async function loadBalances(
   member: MemberRecord,
   allEvents: EventItem[],
   registered: ReadonlySet<number>,
+  refs: ReadonlyMap<number, number> | null,
   now: Date,
 ): Promise<Map<number, PaymentSummary>> {
   const balances = new Map<number, PaymentSummary>();
-  if (!member.OalmId || registered.size === 0) return balances;
+  if (registered.size === 0) return balances;
+  const needed = eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered).filter(
+    (e) => e.nationalEvent && e.alreadyRegistered,
+  );
+  if (needed.length === 0) return balances;
+
   const tableBilling = await loadTableBilling(member.BsaPersonId).catch((err: unknown) => {
     console.warn('Attendee billing lookup failed', {
       reason: err instanceof Error ? err.message : 'unknown',
     });
     return new Map<number, TableBilling>();
   });
-  try {
-    const history = await callLodgeMaster<unknown>(
-      'GET',
-      `/api/members/${encodeURIComponent(String(member.OalmId))}/events/${REGISTRATION_HISTORY_FROM}`,
-      undefined,
-      Number(REGISTRATION_LOOKUP_TIMEOUT_MS),
-    );
-    const refs = registrationRefs(history);
-    const listed = eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered);
-    await Promise.all(
-      listed
-        .filter((e) => e.nationalEvent && e.alreadyRegistered && refs.has(Number(e.id)))
-        .map(async (e) => {
-          try {
-            const detail = await callLodgeMaster<unknown>(
-              'GET',
-              `/api/events/members/modern/${encodeURIComponent(String(refs.get(Number(e.id))))}`,
-              undefined,
-              Number(REGISTRATION_LOOKUP_TIMEOUT_MS),
-            );
-            const summary = mergeBilling(paymentSummary(detail), tableBilling.get(Number(e.id)));
-            if (summary) balances.set(Number(e.id), summary);
-          } catch (err) {
-            console.warn('LodgeMaster balance lookup failed', {
-              reason: err instanceof Error ? err.message : 'unknown',
-            });
-            // Fall back to the synced billing alone.
-            const summary = mergeBilling(null, tableBilling.get(Number(e.id)));
-            if (summary) balances.set(Number(e.id), summary);
-          }
-        }),
-    );
-  } catch (err) {
-    console.warn('LodgeMaster balance lookup failed', {
-      reason: err instanceof Error ? err.message : 'unknown',
-    });
-  }
-  // Anything the live lookup didn't cover (history unavailable, or it had no
-  // reference for a registration) still gets the synced billing.
-  for (const event of eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered)) {
+  await Promise.all(
+    needed
+      .filter((e) => refs?.has(Number(e.id)))
+      .map(async (e) => {
+        try {
+          const detail = await callLodgeMaster<unknown>(
+            'GET',
+            `/api/events/members/modern/${encodeURIComponent(String(refs?.get(Number(e.id))))}`,
+            undefined,
+            Number(REGISTRATION_LOOKUP_TIMEOUT_MS),
+          );
+          const summary = mergeBilling(paymentSummary(detail), tableBilling.get(Number(e.id)));
+          if (summary) balances.set(Number(e.id), summary);
+        } catch (err) {
+          console.warn('LodgeMaster balance lookup failed', {
+            reason: err instanceof Error ? err.message : 'unknown',
+          });
+          // Falls back to the synced billing below.
+        }
+      }),
+  );
+  // Anything the live lookup didn't cover (history from the table, no reference for a
+  // registration, or a failed detail call) still gets the synced billing.
+  for (const event of needed) {
     const id = Number(event.id);
-    if (!event.nationalEvent || !event.alreadyRegistered || balances.has(id)) continue;
+    if (balances.has(id)) continue;
     const summary = mergeBilling(null, tableBilling.get(id));
     if (summary) balances.set(id, summary);
   }
@@ -648,11 +650,14 @@ async function loadRegisteredEventIdsFromTable(bsaPersonId: number): Promise<Set
 
 /** Everything the event operations need about one member, loaded in parallel. */
 async function memberEventContext(member: MemberRecord, now: Date) {
-  const [allEvents, registered] = await Promise.all([loadEvents(), loadRegisteredEventIds(member)]);
+  const [allEvents, { ids: registered, refs }] = await Promise.all([
+    loadEvents(),
+    loadRegisteredEventIds(member),
+  ]);
   const activeOrdeal = isCandidate(member)
     ? activeOrdealRegistration(allEvents, registered, now, DUES_TIMEZONE)
     : null;
-  return { allEvents, registered, activeOrdeal };
+  return { allEvents, registered, refs, activeOrdeal };
 }
 
 /** lodge104-event_data is small (~170 items), so a projected scan is fine. */
@@ -690,8 +695,8 @@ export async function listEvents(args: EventListArgs, now = new Date()): Promise
     };
   }
   const { member } = checked;
-  const { allEvents, registered, activeOrdeal } = await memberEventContext(member, now);
-  const balances = await loadBalances(member, allEvents, registered, now);
+  const { allEvents, registered, refs, activeOrdeal } = await memberEventContext(member, now);
+  const balances = await loadBalances(member, allEvents, registered, refs, now);
   const events = eligibleEvents(allEvents, member, now, DUES_TIMEZONE, registered, balances);
   return {
     success: true,
