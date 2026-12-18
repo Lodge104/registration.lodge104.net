@@ -139,22 +139,36 @@ export async function savePassState(
   serialNumber: string,
   hash: string,
   updatedAt: number,
-  opts: { applePushPending?: boolean; card?: MembershipCard } = {},
-): Promise<void> {
-  // Overwrites the item, which also clears googleHash (Google is now behind).
-  await ddb.send(
-    new PutCommand({
-      TableName: walletTable(),
-      Item: {
-        pk: `PASS#${serialNumber}`,
-        sk: 'STATE',
-        hash,
-        updatedAt,
-        ...(opts.applePushPending ? { applePushPending: true } : {}),
-        ...(opts.card ? { card: JSON.stringify(opts.card) } : {}),
-      },
-    }),
-  );
+  opts: { expectedUpdatedAt: number | null; applePushPending?: boolean; card?: MembershipCard },
+): Promise<boolean> {
+  // Overwrites the item, which also clears googleHash (Google is now behind), but only
+  // if nobody else wrote since the caller read it (compare-and-swap on the revision).
+  const expected = opts.expectedUpdatedAt;
+  try {
+    await ddb.send(
+      new PutCommand({
+        TableName: walletTable(),
+        Item: {
+          pk: `PASS#${serialNumber}`,
+          sk: 'STATE',
+          hash,
+          updatedAt,
+          ...(opts.applePushPending ? { applePushPending: true } : {}),
+          ...(opts.card ? { card: JSON.stringify(opts.card) } : {}),
+        },
+        ...(expected === null
+          ? { ConditionExpression: 'attribute_not_exists(pk)' }
+          : {
+              ConditionExpression: 'attribute_exists(pk) AND updatedAt = :expected',
+              ExpressionAttributeValues: { ':expected': expected },
+            }),
+      }),
+    );
+    return true;
+  } catch (err) {
+    if ((err as { name?: string }).name === 'ConditionalCheckFailedException') return false;
+    throw err;
+  }
 }
 
 export async function clearApplePushPending(serialNumber: string, hash: string): Promise<void> {

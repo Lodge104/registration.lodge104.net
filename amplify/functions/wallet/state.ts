@@ -22,13 +22,18 @@ export interface PassState {
 
 export interface PassStateStore {
   load(serialNumber: string): Promise<PassState | null>;
-  /** Records a new card version; resets `googleHash` so Google is brought up to date. */
+  /**
+   * Records a new card version; resets `googleHash` so Google is brought up to date.
+   * Conditional on `expectedUpdatedAt` (the revision the caller read; null when no
+   * state existed): returns false, writing nothing, if another writer got there first,
+   * so the caller must reload and recompute.
+   */
   save(
     serialNumber: string,
     hash: string,
     updatedAt: number,
-    opts?: { applePushPending?: boolean; card?: MembershipCard },
-  ): Promise<void>;
+    opts: { expectedUpdatedAt: number | null; applePushPending?: boolean; card?: MembershipCard },
+  ): Promise<boolean>;
   saveGoogleHash(serialNumber: string, hash: string): Promise<void>;
   /** Marks the Apple push for `hash` as delivered (no-op if the card has changed since). */
   clearApplePushPending(serialNumber: string, hash: string): Promise<void>;
@@ -54,6 +59,9 @@ export function nextRevision(previous: number | undefined, now: Date): number {
   return Math.max(wholeSecond, Math.floor((previous ?? 0) / 1000) * 1000 + 1000);
 }
 
+/** Attempts at a conditional state write before giving up (each reloads the latest state). */
+export const MAX_STATE_WRITE_ATTEMPTS = 5;
+
 export async function syncPassState(
   card: MembershipCard,
   store: PassStateStore,
@@ -61,12 +69,20 @@ export async function syncPassState(
 ): Promise<SyncOutcome> {
   const serial = String(card.bsaPersonId);
   const hash = cardHash(card);
-  const previous = await store.load(serial);
-  if (previous?.hash === hash) return { kind: 'unchanged', updatedAt: previous.updatedAt };
+  for (let attempt = 0; attempt < MAX_STATE_WRITE_ATTEMPTS; attempt++) {
+    const previous = await store.load(serial);
+    if (previous?.hash === hash) return { kind: 'unchanged', updatedAt: previous.updatedAt };
 
-  const updatedAt = nextRevision(previous?.updatedAt, now);
-  // A download only delivers the card to the downloader. If a card already existed,
-  // other Apple devices still hold the old one, so flag a push for the updater.
-  await store.save(serial, hash, updatedAt, { applePushPending: previous !== null, card });
-  return { kind: previous ? 'changed' : 'created', updatedAt };
+    const updatedAt = nextRevision(previous?.updatedAt, now);
+    // A download only delivers the card to the downloader. If a card already existed,
+    // other Apple devices still hold the old one, so flag a push for the updater.
+    const written = await store.save(serial, hash, updatedAt, {
+      expectedUpdatedAt: previous?.updatedAt ?? null,
+      applePushPending: previous !== null,
+      card,
+    });
+    if (written) return { kind: previous ? 'changed' : 'created', updatedAt };
+    // Another writer changed the state first: reload and recompute from it.
+  }
+  throw new Error('Pass state kept changing concurrently');
 }

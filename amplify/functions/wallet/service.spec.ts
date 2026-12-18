@@ -34,7 +34,10 @@ function setup(over: Partial<WalletDeps> = {}) {
     googleSaveUrl: vi.fn(async () => 'https://pay.google.com/gp/v/save/jwt'),
     state: {
       load: async (s) => states.get(s) ?? null,
-      save: async (s, hash, updatedAt) => void states.set(s, { hash, updatedAt }),
+      save: async (s, hash, updatedAt) => {
+        states.set(s, { hash, updatedAt });
+        return true;
+      },
       saveGoogleHash: async () => undefined,
       clearApplePushPending: async () => undefined,
       saveCardSnapshot: async () => undefined,

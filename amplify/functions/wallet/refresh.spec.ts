@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { refreshMember, type RefreshDeps } from './refresh';
-import { type PassState, type PassStateStore, syncPassState } from './state';
+import { type PassState, type PassStateStore, nextRevision, syncPassState } from './state';
 import { type MembershipCard, cardHash } from '../registration-api/membership-card';
 
 const card = (over: Partial<MembershipCard> = {}): MembershipCard => ({
@@ -20,13 +20,17 @@ function memoryStore(initial?: Record<string, PassState>) {
   const data = new Map<string, PassState>(Object.entries(initial ?? {}));
   const store: PassStateStore = {
     load: async (s) => data.get(s) ?? null,
-    save: async (s, hash, updatedAt, opts) =>
-      void data.set(s, {
+    save: async (s, hash, updatedAt, opts) => {
+      const cur = data.get(s);
+      if ((cur?.updatedAt ?? null) !== opts.expectedUpdatedAt) return false;
+      data.set(s, {
         hash,
         updatedAt,
-        ...(opts?.applePushPending ? { applePushPending: true } : {}),
-        ...(opts?.card ? { card: opts.card } : {}),
-      }),
+        ...(opts.applePushPending ? { applePushPending: true } : {}),
+        ...(opts.card ? { card: opts.card } : {}),
+      });
+      return true;
+    },
     clearApplePushPending: async (s, hash) => {
       const cur = data.get(s);
       if (cur && cur.hash === hash) {
@@ -47,6 +51,42 @@ function memoryStore(initial?: Record<string, PassState>) {
 }
 
 describe('syncPassState', () => {
+  it('reloads and recomputes when another writer changes the state first', async () => {
+    const { store, data } = memoryStore();
+    await syncPassState(card(), store, t0);
+    const first = data.get('1234567')!.updatedAt;
+
+    // A concurrent writer lands between our read and our write, once.
+    const realSave = store.save;
+    let raced = false;
+    store.save = async (s, hash, updatedAt, opts) => {
+      if (!raced) {
+        raced = true;
+        await realSave(s, 'other-hash', nextRevision(first, t0), {
+          expectedUpdatedAt: first,
+          applePushPending: true,
+        });
+      }
+      return realSave(s, hash, updatedAt, opts);
+    };
+
+    const out = await syncPassState(card({ expires: '2027-12-31' }), store, t0);
+    const saved = data.get('1234567')!;
+    expect(saved.hash).toBe(cardHash(card({ expires: '2027-12-31' })));
+    // Our revision is computed from the racer's, not the stale one we first read.
+    expect(out.updatedAt).toBeGreaterThan(nextRevision(first, t0));
+    expect(saved.updatedAt).toBe(out.updatedAt);
+  });
+
+  it('gives up with an error if the state keeps changing underneath it', async () => {
+    const { store } = memoryStore();
+    await syncPassState(card(), store, t0);
+    store.save = async () => false;
+    await expect(syncPassState(card({ expires: '2027-12-31' }), store, t0)).rejects.toThrow(
+      /concurrently/,
+    );
+  });
+
   it('never reuses a change cursor, even for two changes in the same instant', async () => {
     const { store } = memoryStore();
     const a = await syncPassState(card(), store, t0);
@@ -131,6 +171,30 @@ describe('refreshMember', () => {
     const { deps, calls } = setup({ current: card({ active: false }) });
     expect(await refreshMember(1234567, deps, t1)).toBe('updated');
     expect(calls).toMatchObject({ apple: 1, google: 1 });
+  });
+
+  it('does not overwrite a newer state written by a concurrent download', async () => {
+    const { deps, data } = setup({ current: card({ expires: '2027-12-31' }) });
+    const realSave = deps.state.save;
+    const downloaded = card({ expires: '2027-12-31', chapter: 'Other' });
+    let raced = false;
+    deps.state.save = async (s, hash, updatedAt, opts) => {
+      if (!raced) {
+        raced = true;
+        // A download observes the same card and records it first.
+        await realSave(s, cardHash(downloaded), updatedAt + 1000, {
+          expectedUpdatedAt: opts.expectedUpdatedAt,
+          applePushPending: true,
+          card: downloaded,
+        });
+      }
+      return realSave(s, hash, updatedAt, opts);
+    };
+    expect(await refreshMember(1234567, deps, t1)).toBe('updated');
+    const saved = data.get('1234567')!;
+    expect(saved.hash).toBe(cardHash(card({ expires: '2027-12-31' })));
+    // Recomputed from the racer's revision, so it is strictly newer than the racer's.
+    expect(saved.updatedAt).toBeGreaterThan(t1.getTime());
   });
 
   it('retries only Google when Apple is current but Google never got the last version', async () => {

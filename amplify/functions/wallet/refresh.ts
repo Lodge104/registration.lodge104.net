@@ -1,5 +1,5 @@
 import { type MembershipCard, cardHash } from '../registration-api/membership-card';
-import { type PassStateStore, nextRevision } from './state';
+import { MAX_STATE_WRITE_ATTEMPTS, type PassStateStore, nextRevision } from './state';
 
 /**
  * Brings every issued pass in line with the member's current data and tells
@@ -32,6 +32,7 @@ export async function refreshMember(
   bsaPersonId: number,
   deps: RefreshDeps,
   now: Date,
+  attempt = 0,
 ): Promise<RefreshOutcome> {
   const serial = String(bsaPersonId);
   const previous = await deps.state.load(serial);
@@ -59,10 +60,19 @@ export async function refreshMember(
     // Record the new version first (devices ask "what changed since?" after the
     // push), flagged as pending so a failed push is retried on the next refresh.
     if (hash !== previous.hash) {
-      await deps.state.save(serial, hash, nextRevision(previous.updatedAt, now), {
+      const written = await deps.state.save(serial, hash, nextRevision(previous.updatedAt, now), {
+        expectedUpdatedAt: previous.updatedAt,
         applePushPending: true,
         card,
       });
+      if (!written) {
+        // Another writer (a download, or a concurrent refresh) changed the state after
+        // we read it: start over from the latest state instead of overwriting it.
+        if (attempt + 1 >= MAX_STATE_WRITE_ATTEMPTS) {
+          throw new Error('Pass state kept changing concurrently');
+        }
+        return refreshMember(bsaPersonId, deps, now, attempt + 1);
+      }
     }
     try {
       await deps.pushApple(serial);
