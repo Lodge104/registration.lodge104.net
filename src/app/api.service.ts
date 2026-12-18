@@ -38,6 +38,10 @@ export interface RegistrationEvent {
   nationalEvent?: boolean | null;
   /** General-information link for the event. */
   moreInfoUrl?: string | null;
+  /** A section event (Conclave): registered for on an external site. */
+  sectionEvent?: boolean | null;
+  /** Section events: the external member registration page. */
+  registrationUrl?: string | null;
   /** Amount still owed for the member's registration; null when unknown. */
   balanceDue?: number | null;
   /** The registration's fee; null when unknown. */

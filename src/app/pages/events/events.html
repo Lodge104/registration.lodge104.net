@@ -103,7 +103,7 @@
         {{ busyEventId() ? 'Opening…' : 'Register' }}
       </button>
     } @else {
-      <!-- Everyone else: lodge events, then the member's chapter events, each with a Register button -->
+      <!-- Everyone else, in order: lodge, section, chapter, then national events -->
       @if (lodgeEvents().length) {
         <section class="mb-8" data-testid="lodge-events" aria-labelledby="lodge-events-heading">
           <h3 id="lodge-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
@@ -111,6 +111,20 @@
           </h3>
           <ng-container *ngTemplateOutlet="eventTable; context: { rows: lodgeEvents() }" />
         </section>
+      }
+      @if (sectionEvents().length) {
+      <section class="mb-8" data-testid="section-events" aria-labelledby="section-events-heading">
+        <h3 id="section-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          Section events
+        </h3>
+        <div role="alert" class="alert alert-warning alert-soft mb-3" data-testid="section-warning">
+          <span>
+            Section events are registered for on an outside website. It may take up to two weeks
+            for your registration to be reflected in our system.
+          </span>
+        </div>
+        <ng-container *ngTemplateOutlet="eventTable; context: { rows: sectionEvents() }" />
+      </section>
       }
       @if (chapterEvents().length) {
         <section class="mb-8" data-testid="chapter-events" aria-labelledby="chapter-events-heading">
@@ -241,6 +255,9 @@
                       <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
                         Already registered
                       </span>
+                    } @else if (event.sectionEvent && event.registrationUrl) {
+                    <a class="btn btn-secondary btn-sm max-md:btn-block" [href]="event.registrationUrl" target="_blank"
+                      rel="noopener noreferrer" data-testid="section-register">Register</a>
                     } @else if (event.registrationOpens; as opens) {
                       <span
                         class="badge badge-info badge-soft whitespace-nowrap"

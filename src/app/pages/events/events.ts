@@ -57,7 +57,7 @@ export class Events implements OnInit {
   protected readonly chapterName = signal<string | null>(null);
   /** Lodge-wide events (the first table). */
   protected readonly lodgeEvents = computed(() =>
-    this.events().filter((e) => !e.chapterEvent && !e.nationalEvent),
+    this.events().filter((e) => !e.chapterEvent && !e.nationalEvent && !e.sectionEvent),
   );
   /** The member's chapter events (the second table). */
   protected readonly chapterEvents = computed(() => this.events().filter((e) => !!e.chapterEvent));
@@ -68,6 +68,10 @@ export class Events implements OnInit {
   /** National Program events the member registered for: payment history and status. */
   protected readonly nationalRegistrations = computed(() =>
     this.events().filter((e) => !!e.nationalEvent && !e.chapterEvent && e.alreadyRegistered),
+  );
+  /** Section (Conclave) events: registered for on an outside site (the last table). */
+  protected readonly sectionEvents = computed(() =>
+    this.events().filter((e) => !!e.sectionEvent && !e.chapterEvent && !e.nationalEvent),
   );
   /** Candidates: the unfinished Ordeal they already hold (blocks all others). */
   protected readonly activeOrdeal = signal<ActiveOrdeal | null>(null);

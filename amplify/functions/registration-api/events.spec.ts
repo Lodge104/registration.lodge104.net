@@ -35,6 +35,37 @@ describe('balanceDue', () => {
   });
 });
 
+describe('section events', () => {
+  const conclave = (over: Partial<EventItem> = {}): EventItem => ({
+    id: 9,
+    name: '2027 E8 Cardinal Conclave',
+    type: 'Conclave',
+    isModernEvent: true,
+    isOnlineRegEnabled: false,
+    startDateTime: '2027-04-16T17:00:00.0000000Z',
+    endDateTime: '2027-04-18T17:00:00.0000000Z',
+    registrationUrlMember: 'https://conclaveregistration.org/section/e8',
+    ...over,
+  });
+  const member = { Chapter: 'Netami', Level: 'Brotherhood' };
+  const now = new Date('2026-12-18T12:00:00Z');
+
+  it('lists a conclave with its external registration link', () => {
+    const [e] = eligibleEvents([conclave()], member, now);
+    expect(e.sectionEvent).toBe(true);
+    expect(e.registrationUrl).toBe('https://conclaveregistration.org/section/e8');
+    expect(e.registrationOpens).toBeNull();
+  });
+
+  it('skips past, link-less, calendar-only and candidate cases', () => {
+    expect(eligibleEvents([conclave({ endDateTime: '2026-04-19T15:00:00.0000000Z' })], member, now)).toEqual([]);
+    expect(eligibleEvents([conclave({ registrationUrlMember: null })], member, now)).toEqual([]);
+    expect(eligibleEvents([conclave({ registrationUrlMember: 'javascript:x' })], member, now)).toEqual([]);
+    expect(eligibleEvents([conclave({ isCalendarOnly: true })], member, now)).toEqual([]);
+    expect(eligibleEvents([conclave()], { ...member, Level: 'Candidate' }, now)).toEqual([]);
+  });
+});
+
 describe('safeInfoUrl', () => {
   it('keeps http(s) links and drops anything else', () => {
     expect(safeInfoUrl(' https://lodge104.net/calendar/x/ ')).toBe('https://lodge104.net/calendar/x/');
@@ -313,6 +344,8 @@ describe('eligibleEvents', () => {
         chapterEvent: false,
         nationalEvent: true,
         moreInfoUrl: null,
+        sectionEvent: false,
+        registrationUrl: null,
         balanceDue: null,
         totalFee: null,
         payments: [],
@@ -328,6 +361,8 @@ describe('eligibleEvents', () => {
         chapterEvent: false,
         nationalEvent: true,
         moreInfoUrl: null,
+        sectionEvent: false,
+        registrationUrl: null,
         balanceDue: null,
         totalFee: null,
         payments: [],

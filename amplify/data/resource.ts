@@ -60,6 +60,10 @@ const schema = a.schema({
     nationalEvent: a.boolean(),
     /** General-information link for the event (http/https only). */
     moreInfoUrl: a.string(),
+    /** A section event (Conclave): registered for on an external site. */
+    sectionEvent: a.boolean(),
+    /** Section events: the external member registration page. */
+    registrationUrl: a.string(),
     /** Amount still owed for the member's registration; null when unknown. */
     balanceDue: a.float(),
     /** The registration's fee; null when unknown. */

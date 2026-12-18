@@ -23,6 +23,8 @@ export interface EventItem {
   onlineRegEndDate?: string | null;
   /** General-information page for the event (lodge104-event_data `moreInfoUrl`). */
   moreInfoUrl?: string | null;
+  /** Where members register for events without online registration (e.g. Conclave). */
+  registrationUrlMember?: string | null;
 }
 
 /** What the member's record contributes to eligibility. */
@@ -51,6 +53,10 @@ export interface EligibleEvent {
   nationalEvent: boolean;
   /** General-information link; null when the event has none. */
   moreInfoUrl: string | null;
+  /** A section event (type "Conclave"): registered for on an external site. */
+  sectionEvent: boolean;
+  /** Section events: the external member registration page. */
+  registrationUrl: string | null;
   /** Amount still owed for the member's registration; null when unknown or not registered. */
   balanceDue: number | null;
   /** The registration's fee; null when unknown. */
@@ -219,6 +225,31 @@ export function safeInfoUrl(value: string | null | undefined): string | null {
   }
 }
 
+/** Whether `event` is a section event (type "Conclave"). */
+export function isSectionEvent(event: EventItem): boolean {
+  return same(event.type, 'Conclave');
+}
+
+/**
+ * Section events have no online registration here, so they are listed (to
+ * non-candidates) from their member registration URL alone: named, not past,
+ * not calendar-only, and with a usable http(s) `registrationUrlMember`.
+ */
+export function isSectionListable(
+  event: EventItem,
+  member: EventMember,
+  now: Date,
+  timeZone = 'America/New_York',
+): boolean {
+  if (!isSectionEvent(event)) return false;
+  if (typeof event.id !== 'number' || !event.name?.trim()) return false;
+  if (event.isCalendarOnly === true || isCandidate(member)) return false;
+  if (!safeInfoUrl(event.registrationUrlMember)) return false;
+  const start = parseEventTime(event.startDateTime, timeZone);
+  const end = parseEventTime(event.endDateTime, timeZone) ?? start;
+  return !!start && !!end && end.getTime() >= now.getTime();
+}
+
 /** Whether `event` belongs to a single chapter rather than the whole lodge. */
 export function isChapterEvent(event: EventItem): boolean {
   return same(event.type, 'Chapter');
@@ -308,7 +339,10 @@ export function eligibleEvents(
   balances: ReadonlyMap<number, PaymentSummary> = new Map(),
 ): EligibleEvent[] {
   return [...events]
-    .filter((e) => isEventListable(e, member, now, timeZone))
+    .filter(
+      (e) =>
+        isEventListable(e, member, now, timeZone) || isSectionListable(e, member, now, timeZone),
+    )
     .map((e) => ({
       id: String(e.id),
       name: (e.name as string).trim(),
@@ -319,12 +353,15 @@ export function eligibleEvents(
       chapterEvent: isChapterEvent(e),
       nationalEvent: isNationalEvent(e),
       moreInfoUrl: safeInfoUrl(e.moreInfoUrl),
+      sectionEvent: isSectionEvent(e),
+      registrationUrl: isSectionEvent(e) ? safeInfoUrl(e.registrationUrlMember) : null,
       balanceDue: balances.get(e.id as number)?.balanceDue ?? null,
       totalFee: balances.get(e.id as number)?.totalFee ?? null,
       payments: balances.get(e.id as number)?.payments ?? [],
-      registrationOpens: isEventEligible(e, member, now, timeZone)
-        ? null
-        : (e.onlineRegStartDate as string).slice(0, 10),
+      registrationOpens:
+        isSectionEvent(e) || isEventEligible(e, member, now, timeZone)
+          ? null
+          : (e.onlineRegStartDate as string).slice(0, 10),
     }))
     .sort((a, b) => a.startDateTime.localeCompare(b.startDateTime));
 }

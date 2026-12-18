@@ -611,7 +611,7 @@ async function loadEvents(): Promise<EventItem[]> {
         ProjectionExpression:
           'id, #name, #type, chapter, eventLocation, startDateTime, endDateTime, isModernEvent, ' +
           'isOnlineRegEnabled, isHiddenFromCalendar, isCalendarOnly, isOrdealInduction, ' +
-          'isVigilInduction, onlineRegStartDate, onlineRegEndDate, moreInfoUrl',
+          'isVigilInduction, onlineRegStartDate, onlineRegEndDate, moreInfoUrl, registrationUrlMember',
         ExpressionAttributeNames: { '#name': 'name', '#type': 'type' },
         ExclusiveStartKey,
       }),
