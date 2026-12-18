@@ -58,7 +58,7 @@ Tear down your sandbox with `npm run sandbox:delete`.
 The site has no login, so the AppSync API is public (API key). These controls limit abuse:
 
 - **Rate limit:** an AWS WAF rule blocks any IP making more than 100 API requests in 5 minutes.
-- **Concurrency cap:** the Lambda is limited to 10 concurrent executions, so a flood is throttled
+- **Concurrency cap:** the registration Lambda is limited to 100 concurrent executions, so a flood is throttled
   instead of draining DynamoDB or hammering LodgeMaster.
 - **No scan per request:** name + birthdate lookups use a small in-memory index that each Lambda
   container rebuilds from one projected scan at most every 5 minutes (`roster.ts`). Lookups by
