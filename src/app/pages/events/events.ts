@@ -237,6 +237,9 @@ export class Events implements OnInit {
         this.walletError.set(result.message);
         return;
       }
+      // A different member may have been looked up while this ran; don't send
+      // the window to the previous member's card.
+      if (this.session.lookupToken() !== token) return;
       this.redirect(result.url);
     } catch (err) {
       console.error('requestWalletLink failed', err);

@@ -382,6 +382,25 @@ describe('Events', () => {
       expect(redirect).toHaveBeenCalledWith('https://wallet.example/x?t=abc');
     });
 
+    it('does not redirect when another member was looked up while the link was pending', async () => {
+      let finish!: (v: Awaited<ReturnType<ApiService['requestWalletLink']>>) => void;
+      requestWalletLink.mockReturnValue(new Promise((r) => (finish = r)));
+      const { el, redirect, settle } = await setup(
+        list([event()]),
+        'signed-token',
+        'ACCOUNT_ACTIVE',
+        null,
+        true,
+      );
+      buttons(el)[0].click();
+      await settle();
+
+      TestBed.inject(MemberSession).set('new-token', 'Sam', 'ACCOUNT_ACTIVE', null, true);
+      finish({ success: true, message: 'ok', url: 'https://wallet.example/old' });
+      await settle();
+      expect(redirect).not.toHaveBeenCalled();
+    });
+
     it('shows the message and stays put when no link is issued', async () => {
       requestWalletLink.mockResolvedValue({
         success: false,
