@@ -16,6 +16,10 @@
   },
   "private": true,
   "packageManager": "npm@11.19.1",
+  "overrides": {
+    "glob@^11.1.0": "^14.0.6",
+    "minimatch@10.2.3": "^11.0.8"
+  },
   "dependencies": {
     "@angular/common": "^22.3.0",
     "@angular/compiler": "^22.3.0",
