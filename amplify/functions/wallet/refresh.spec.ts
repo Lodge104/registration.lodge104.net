@@ -25,6 +25,7 @@ function memoryStore(initial?: Record<string, PassState>) {
         hash,
         updatedAt,
         ...(opts?.applePushPending ? { applePushPending: true } : {}),
+        ...(opts?.card ? { card: opts.card } : {}),
       }),
     clearApplePushPending: async (s, hash) => {
       const cur = data.get(s);
@@ -178,6 +179,15 @@ describe('refreshMember', () => {
     deps.updateGoogle = async () => 'not-saved';
     await refreshMember(1234567, deps, t1);
     expect(data.get('1234567')?.googleHash).toBeUndefined(); // checked again on the next sweep
+  });
+
+  it('voids the issued card when its source record is deleted', async () => {
+    const { deps, calls, data } = setup({ current: null });
+    data.set('1234567', { ...data.get('1234567')!, card: card() });
+    expect(await refreshMember(1234567, deps, t1)).toBe('updated');
+    expect(calls).toMatchObject({ apple: 1, google: 1 });
+    expect(data.get('1234567')?.hash).toBe(cardHash({ ...card(), active: false }));
+    expect(data.get('1234567')?.card?.active).toBe(false);
   });
 
   it('reports a member whose record is gone', async () => {

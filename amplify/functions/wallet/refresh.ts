@@ -37,7 +37,10 @@ export async function refreshMember(
   const previous = await deps.state.load(serial);
   if (!previous) return 'not-issued';
 
-  const card = await deps.loadCard(bsaPersonId, now);
+  // A deleted record voids the card we issued (name etc. come from the snapshot).
+  // Without a snapshot (state saved before snapshots existed) there is nothing to show.
+  const loaded = await deps.loadCard(bsaPersonId, now);
+  const card = loaded ?? (previous.card ? { ...previous.card, active: false } : null);
   if (!card) return 'no-record';
 
   const hash = cardHash(card);
@@ -54,6 +57,7 @@ export async function refreshMember(
     if (hash !== previous.hash) {
       await deps.state.save(serial, hash, nextRevision(previous.updatedAt, now), {
         applePushPending: true,
+        card,
       });
     }
     try {

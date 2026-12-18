@@ -1,4 +1,5 @@
 import { DynamoDBClient } from '@aws-sdk/client-dynamodb';
+import type { MembershipCard } from '../registration-api/membership-card';
 import type { PassState } from './state';
 import {
   DeleteCommand,
@@ -130,6 +131,7 @@ export async function loadPassState(serialNumber: string): Promise<PassState | n
     updatedAt: Number(item['updatedAt']),
     ...(item['googleHash'] ? { googleHash: String(item['googleHash']) } : {}),
     ...(item['applePushPending'] ? { applePushPending: true } : {}),
+    ...(item['card'] ? { card: JSON.parse(String(item['card'])) as MembershipCard } : {}),
   };
 }
 
@@ -137,7 +139,7 @@ export async function savePassState(
   serialNumber: string,
   hash: string,
   updatedAt: number,
-  opts: { applePushPending?: boolean } = {},
+  opts: { applePushPending?: boolean; card?: MembershipCard } = {},
 ): Promise<void> {
   // Overwrites the item, which also clears googleHash (Google is now behind).
   await ddb.send(
@@ -149,6 +151,7 @@ export async function savePassState(
         hash,
         updatedAt,
         ...(opts.applePushPending ? { applePushPending: true } : {}),
+        ...(opts.card ? { card: JSON.stringify(opts.card) } : {}),
       },
     }),
   );

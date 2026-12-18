@@ -16,6 +16,8 @@ export interface PassState {
   googleHash?: string;
   /** An Apple push for `hash` was requested but not yet delivered; retried until it is. */
   applePushPending?: boolean;
+  /** Snapshot of the card last issued, so it can be voided if the source record is deleted. */
+  card?: MembershipCard;
 }
 
 export interface PassStateStore {
@@ -25,7 +27,7 @@ export interface PassStateStore {
     serialNumber: string,
     hash: string,
     updatedAt: number,
-    opts?: { applePushPending?: boolean },
+    opts?: { applePushPending?: boolean; card?: MembershipCard },
   ): Promise<void>;
   saveGoogleHash(serialNumber: string, hash: string): Promise<void>;
   /** Marks the Apple push for `hash` as delivered (no-op if the card has changed since). */
@@ -63,6 +65,6 @@ export async function syncPassState(
   const updatedAt = nextRevision(previous?.updatedAt, now);
   // A download only delivers the card to the downloader. If a card already existed,
   // other Apple devices still hold the old one, so flag a push for the updater.
-  await store.save(serial, hash, updatedAt, { applePushPending: previous !== null });
+  await store.save(serial, hash, updatedAt, { applePushPending: previous !== null, card });
   return { kind: previous ? 'changed' : 'created', updatedAt };
 }

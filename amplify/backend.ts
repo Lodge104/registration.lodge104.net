@@ -252,8 +252,10 @@ if (sideEffectsEnabled) {
     maximumBatchingWindowInSeconds: 30,
     maximumRetryAttempts: 2,
     bisectBatchOnFunctionError: true,
-    // Only inserts/updates (deletes can't change a card), keeping cost and noise low.
-    filterCriteria: { filters: [{ pattern: JSON.stringify({ eventName: ['INSERT', 'MODIFY'] }) }] },
+    // Inserts, updates and deletes: removing a dues-year row changes (or voids) the card.
+    filterCriteria: {
+      filters: [{ pattern: JSON.stringify({ eventName: ['INSERT', 'MODIFY', 'REMOVE'] }) }],
+    },
   });
 }
 
