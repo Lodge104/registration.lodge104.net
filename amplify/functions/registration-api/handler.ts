@@ -736,7 +736,15 @@ export async function requestEventRegistrationLink(
   // Re-check this specific event against the same rules as the list, so a
   // caller can't request a link for an event they aren't allowed to see,
   // are already registered for, or (candidates) while holding another Ordeal.
-  const { allEvents, registered, activeOrdeal } = await memberEventContext(member, now);
+  const { allEvents, registered, refs, activeOrdeal } = await memberEventContext(member, now);
+  // The synced attendees table (the dashboard's fallback) can lag a registration made
+  // minutes ago, which could allow a second Ordeal or a duplicate registration. A link
+  // is only issued when the live LodgeMaster lookup succeeded (it is what yields refs).
+  if (refs === null) {
+    return linkFailure(
+      'We could not confirm your current registrations right now. Please try again shortly.',
+    );
+  }
   const event = allEvents.find((e) => e.id === Number(eventId));
   if (
     !event ||
