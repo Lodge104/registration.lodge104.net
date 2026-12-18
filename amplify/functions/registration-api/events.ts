@@ -250,6 +250,42 @@ export function isSectionListable(
   return !!start && !!end && end.getTime() >= now.getTime();
 }
 
+/** Billing figures from the synced lodge104-event_attendees item (they include add-ons and discounts). */
+export interface TableBilling {
+  balance?: unknown;
+  amountDue?: unknown;
+  paidInFull?: unknown;
+}
+
+function finiteNumber(value: unknown): number | null {
+  const n = typeof value === 'string' && value.trim() !== '' ? Number(value) : value;
+  return typeof n === 'number' && Number.isFinite(n) ? n : null;
+}
+
+/**
+ * Combines the live LodgeMaster payment summary with the synced attendee
+ * billing. The live fee ignores add-ons such as the pay-in-full discount, and
+ * the synced table can lag a recent payment, so each can overstate what is
+ * owed; the smaller known balance is the accurate one. The synced amount due
+ * (fee including add-ons) replaces the base fee as the total.
+ */
+export function mergeBilling(
+  live: PaymentSummary | null,
+  table: TableBilling | undefined,
+): PaymentSummary | null {
+  if (!table) return live;
+  const tableBalance = table.paidInFull === true ? 0 : finiteNumber(table.balance);
+  const tableFee = finiteNumber(table.amountDue);
+  if (tableBalance === null && tableFee === null) return live;
+  const base = live ?? { totalFee: null, balanceDue: null, payments: [] };
+  const known = [base.balanceDue, tableBalance].filter((n): n is number => n !== null);
+  return {
+    totalFee: tableFee ?? base.totalFee,
+    balanceDue: known.length ? Math.min(...known) : null,
+    payments: base.payments,
+  };
+}
+
 /** Whether `event` belongs to a single chapter rather than the whole lodge. */
 export function isChapterEvent(event: EventItem): boolean {
   return same(event.type, 'Chapter');

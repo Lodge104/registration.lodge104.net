@@ -4,6 +4,7 @@ import {
   activeOrdealRegistration,
   balanceDue,
   eligibleEvents,
+  mergeBilling,
   isCandidate,
   isEventEligible,
   isEventListable,
@@ -63,6 +64,32 @@ describe('section events', () => {
     expect(eligibleEvents([conclave({ registrationUrlMember: 'javascript:x' })], member, now)).toEqual([]);
     expect(eligibleEvents([conclave({ isCalendarOnly: true })], member, now)).toEqual([]);
     expect(eligibleEvents([conclave()], { ...member, Level: 'Candidate' }, now)).toEqual([]);
+  });
+});
+
+describe('mergeBilling', () => {
+  const live = { totalFee: 975, balanceDue: 75, payments: [{ amount: 900, date: null, method: null }] };
+
+  it('trusts the synced balance when the live fee ignores a discount add-on', () => {
+    expect(mergeBilling(live, { balance: '0', amountDue: '900', paidInFull: true })).toEqual({
+      totalFee: 900,
+      balanceDue: 0,
+      payments: live.payments,
+    });
+  });
+
+  it('trusts the live balance when the synced table lags a payment', () => {
+    expect(mergeBilling({ ...live, balanceDue: 0 }, { balance: '75', amountDue: '975' })?.balanceDue).toBe(0);
+  });
+
+  it('falls back to whichever side is available', () => {
+    expect(mergeBilling(live, undefined)).toBe(live);
+    expect(mergeBilling(null, { balance: '20', amountDue: '20' })).toEqual({
+      totalFee: 20,
+      balanceDue: 20,
+      payments: [],
+    });
+    expect(mergeBilling(null, {})).toBeNull();
   });
 });
 

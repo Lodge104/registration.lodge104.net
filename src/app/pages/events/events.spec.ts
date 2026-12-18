@@ -295,7 +295,7 @@ describe('Events', () => {
       });
       const lodge = el.querySelector('[data-testid=lodge-events]')!;
       const chapter = el.querySelector('[data-testid=chapter-events]')!;
-      expect(lodge.querySelector('h3')?.textContent).toContain('Lodge events');
+      expect(lodge.querySelector('h3')?.textContent).toContain('Lodge Events');
       expect(lodge.textContent).toContain('NOAC');
       expect(lodge.textContent).not.toContain('Chapter Dinner');
       expect(chapter.querySelector('h3')?.textContent).toContain('Netami');

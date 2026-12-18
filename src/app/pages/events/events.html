@@ -107,7 +107,7 @@
       @if (lodgeEvents().length) {
         <section class="mb-8" data-testid="lodge-events" aria-labelledby="lodge-events-heading">
           <h3 id="lodge-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
-            Lodge events
+            Lodge Events
           </h3>
           <ng-container *ngTemplateOutlet="eventTable; context: { rows: lodgeEvents() }" />
         </section>
@@ -115,7 +115,7 @@
       @if (sectionEvents().length) {
       <section class="mb-8" data-testid="section-events" aria-labelledby="section-events-heading">
         <h3 id="section-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
-          Section events
+          Section Events
         </h3>
         <div role="alert" class="alert alert-warning alert-soft mb-3" data-testid="section-warning">
           <span>
@@ -129,7 +129,7 @@
       @if (chapterEvents().length) {
         <section class="mb-8" data-testid="chapter-events" aria-labelledby="chapter-events-heading">
           <h3 id="chapter-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
-            {{ chapterName() ? chapterName() + ' Chapter events' : 'Chapter events' }}
+            {{ chapterName() ? chapterName() + ' Chapter Events' : 'Chapter Events' }}
           </h3>
           <ng-container *ngTemplateOutlet="eventTable; context: { rows: chapterEvents() }" />
         </section>
@@ -137,7 +137,7 @@
       @if (nationalEvents().length) {
       <section class="mb-8" data-testid="national-events" aria-labelledby="national-events-heading">
         <h3 id="national-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
-          National events
+          National Events
         </h3>
         <ng-container *ngTemplateOutlet="eventTable; context: { rows: nationalEvents() }" />
       </section>
@@ -145,7 +145,7 @@
       @if (nationalRegistrations().length) {
       <section class="mb-8" data-testid="national-registrations" aria-labelledby="national-registrations-heading">
         <h3 id="national-registrations-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
-          Your national event registrations
+          Your National Event Registrations
         </h3>
         <div class="space-y-4">
           @for (event of nationalRegistrations(); track event.id) {
@@ -158,8 +158,8 @@
                 <p class="text-base-content/60">{{ event.location }}</p>
                 }
                 @if (event.moreInfoUrl) {
-                <a class="btn btn-outline btn-sm mt-2" [href]="event.moreInfoUrl" target="_blank" rel="noopener noreferrer"
-                  data-testid="event-details">Event details</a>
+                <a class="btn btn-secondary btn-sm mt-2" [href]="event.moreInfoUrl" target="_blank" rel="noopener noreferrer"
+                  data-testid="event-details">Learn more</a>
                 }
               </div>
               @if (event.balanceDue === null || event.balanceDue === undefined) {
@@ -245,8 +245,8 @@
                   @if (hasDetails(rows)) {
                   <td class="max-md:order-5 max-md:p-0 max-md:empty:hidden">
                     @if (event.moreInfoUrl) {
-                    <a class="btn btn-outline btn-sm max-md:mt-2 max-md:btn-block" [href]="event.moreInfoUrl" target="_blank"
-                      rel="noopener noreferrer" data-testid="event-details">Event details</a>
+                    <a class="btn btn-secondary btn-sm max-md:mt-2 max-md:btn-block" [href]="event.moreInfoUrl" target="_blank"
+                      rel="noopener noreferrer" data-testid="event-details">Learn more</a>
                     }
                   </td>
                   }

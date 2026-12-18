@@ -17,6 +17,8 @@ import {
   registeredEventIds,
   registrationRefs,
   paymentSummary,
+  mergeBilling,
+  type TableBilling,
   type PaymentSummary,
   registrationState,
 } from './events';
@@ -531,6 +533,12 @@ async function loadBalances(
 ): Promise<Map<number, PaymentSummary>> {
   const balances = new Map<number, PaymentSummary>();
   if (!member.OalmId || registered.size === 0) return balances;
+  const tableBilling = await loadTableBilling(member.BsaPersonId).catch((err: unknown) => {
+    console.warn('Attendee billing lookup failed', {
+      reason: err instanceof Error ? err.message : 'unknown',
+    });
+    return new Map<number, TableBilling>();
+  });
   try {
     const history = await callLodgeMaster<unknown>(
       'GET',
@@ -551,12 +559,15 @@ async function loadBalances(
               undefined,
               Number(REGISTRATION_LOOKUP_TIMEOUT_MS),
             );
-            const summary = paymentSummary(detail);
+            const summary = mergeBilling(paymentSummary(detail), tableBilling.get(Number(e.id)));
             if (summary) balances.set(Number(e.id), summary);
           } catch (err) {
             console.warn('LodgeMaster balance lookup failed', {
               reason: err instanceof Error ? err.message : 'unknown',
             });
+            // Fall back to the synced billing alone.
+            const summary = mergeBilling(null, tableBilling.get(Number(e.id)));
+            if (summary) balances.set(Number(e.id), summary);
           }
         }),
     );
@@ -566,6 +577,39 @@ async function loadBalances(
     });
   }
   return balances;
+}
+
+/**
+ * Billing figures per event from the synced lodge104-event_attendees table
+ * (eventId -> balance, amount due incl. add-ons, paid in full). These account
+ * for add-ons and discounts that the live registration's base fee does not.
+ */
+async function loadTableBilling(bsaPersonId: number): Promise<Map<number, TableBilling>> {
+  const billing = new Map<number, TableBilling>();
+  let ExclusiveStartKey: Record<string, unknown> | undefined;
+  do {
+    const page = await ddb.send(
+      new QueryCommand({
+        TableName: EVENT_ATTENDEES_TABLE_NAME,
+        IndexName: EVENT_ATTENDEES_MEMBER_INDEX,
+        KeyConditionExpression: 'BsaPersonId = :id',
+        ExpressionAttributeValues: { ':id': bsaPersonId },
+        ProjectionExpression: 'eventId, EventBalance, EventAmountDue, EventIsPaidInFull',
+        ExclusiveStartKey,
+      }),
+    );
+    for (const item of page.Items ?? []) {
+      const id = Number(item['eventId']);
+      if (!Number.isFinite(id)) continue;
+      billing.set(id, {
+        balance: item['EventBalance'],
+        amountDue: item['EventAmountDue'],
+        paidInFull: item['EventIsPaidInFull'],
+      });
+    }
+    ExclusiveStartKey = page.LastEvaluatedKey;
+  } while (ExclusiveStartKey);
+  return billing;
 }
 
 /** The synced lodge104-event_attendees table, via its BsaPersonId index (keys only). */
