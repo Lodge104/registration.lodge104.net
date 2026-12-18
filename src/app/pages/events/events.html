@@ -164,7 +164,8 @@
                 <p class="text-base-content/60">{{ event.location }}</p>
                 }
                 @if (event.moreInfoUrl) {
-                <a class="btn btn-secondary btn-sm mt-2" [href]="event.moreInfoUrl" target="_blank" rel="noopener noreferrer"
+                <a class="btn btn-secondary btn-sm mt-2 whitespace-nowrap" [href]="event.moreInfoUrl" target="_blank"
+                  rel="noopener noreferrer"
                   data-testid="event-details">Learn more</a>
                 }
               </div>
@@ -239,7 +240,7 @@
                 @if (hasDetails(rows)) {
                 <th scope="col">Event details</th>
                 }
-                <th scope="col"><span class="sr-only">Register</span></th>
+                <th scope="col">Registration</th>
               </tr>
             </thead>
             <tbody class="max-md:block">
@@ -251,7 +252,8 @@
                   @if (hasDetails(rows)) {
                   <td class="max-md:order-5 max-md:p-0 max-md:empty:hidden">
                     @if (event.moreInfoUrl) {
-                    <a class="btn btn-secondary btn-sm max-md:mt-2 max-md:btn-block" [href]="event.moreInfoUrl" target="_blank"
+                    <a class="btn btn-secondary btn-sm whitespace-nowrap max-md:mt-2 max-md:btn-block" [href]="event.moreInfoUrl"
+                      target="_blank"
                       rel="noopener noreferrer" data-testid="event-details">Learn more</a>
                     }
                   </td>
@@ -262,7 +264,7 @@
                         Already registered
                       </span>
                     } @else if (event.sectionEvent && event.registrationUrl) {
-                    <a class="btn btn-secondary btn-sm max-md:btn-block" [href]="event.registrationUrl" target="_blank"
+                    <a class="btn btn-secondary btn-sm whitespace-nowrap max-md:btn-block" [href]="event.registrationUrl" target="_blank"
                       rel="noopener noreferrer" data-testid="section-register">Register</a>
                     } @else if (event.registrationOpens; as opens) {
                       <span
@@ -274,7 +276,7 @@
                     } @else {
                       <button
                         type="button"
-                        class="btn btn-secondary btn-sm max-md:btn-block"
+                        class="btn btn-secondary btn-sm whitespace-nowrap max-md:btn-block"
                         [disabled]="busyEventId() !== null"
                         (click)="register(event.id)"
                       >
