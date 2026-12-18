@@ -1,0 +1,477 @@
+<div class="flex flex-col gap-8 lg:flex-row lg:items-start">
+  <div class="min-w-0 flex-1" data-testid="dashboard-main">
+    <h2 class="text-[rgba(0,0,0,.75)] mb-4 text-[1.875rem] leading-tight font-medium">
+      {{ candidate() ? 'Choose your Ordeal' : 'Upcoming events' }}
+    </h2>
+
+    <p class="mb-6">
+      {{ firstName() ? firstName() + ', here' : 'Here' }} is your dashboard.
+      @if (candidate() && activeOrdeal()) {
+        Candidates can register for only one Ordeal at a time.
+      } @else if (candidate()) {
+        Choose the Ordeal induction you'd like to attend, then register. Registration opens in a new
+        tab.
+      } @else {
+        Here are the upcoming events you can register for online. Registration opens in a new tab.
+      }
+    </p>
+
+    @if (loading()) {
+      <div class="text-base-content/60 flex items-center gap-3 py-6" role="status">
+        <span class="loading loading-spinner loading-md" aria-hidden="true"></span>
+        <span>Loading events…</span>
+      </div>
+    } @else if (error(); as message) {
+      <div role="alert" class="alert alert-error alert-soft mb-6">
+        <span>{{ message }}</span>
+        <button type="button" class="btn btn-secondary btn-sm" (click)="retryLoad()">
+          Try again
+        </button>
+      </div>
+    } @else if (candidate() && activeOrdeal(); as ordeal) {
+      <!-- Candidates holding an unfinished Ordeal can't pick another until it's over -->
+      <div role="status" class="alert alert-warning alert-soft mb-6" data-testid="active-ordeal">
+        <span>
+          You're already registered for <strong>{{ ordeal.name }}</strong>
+          @if (formatRange(ordeal.startDateTime, ordeal.endDateTime); as dates) {
+            ({{ dates }})
+          }
+          . You can register for another Ordeal after that one is over. Questions? Email
+          <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>.
+        </span>
+      </div>
+    } @else if (candidate() ? listedOrdeals().length === 0 : events().length === 0) {
+      <div role="status" class="alert alert-info alert-soft mb-6">
+        <span>
+          @if (candidate()) {
+            There are no Ordeal inductions open for registration right now.
+          } @else {
+            There are no events open for online registration right now.
+          }
+          Please check back later, or email
+          <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a> with questions.
+        </span>
+      </div>
+    } @else if (candidate()) {
+      <!-- Candidates: pick one Ordeal induction, then register -->
+      <fieldset class="mb-4">
+        <legend class="sr-only">Ordeal inductions</legend>
+        <div class="space-y-2">
+          @for (event of listedOrdeals(); track event.id) {
+            <label
+              class="border-base-300 bg-base-200 flex items-start gap-3 rounded-box border p-4"
+              [class.cursor-pointer]="!event.registrationOpens"
+              [class.opacity-70]="event.registrationOpens"
+              [class.border-primary]="selectedEventId() === event.id"
+            >
+              <input
+                type="radio"
+                name="ordeal"
+                class="radio radio-primary mt-0.5"
+                [value]="event.id"
+                [disabled]="!!event.registrationOpens"
+                [checked]="selectedEventId() === event.id"
+                (change)="selectEvent(event.id)"
+              />
+              <span>
+                <span class="block font-bold">{{ event.name }}</span>
+                <span class="block">{{ formatDates(event) }}</span>
+                @if (event.location) {
+                  <span class="text-base-content/60 block">{{ event.location }}</span>
+                }
+                @if (event.registrationOpens; as opens) {
+                  <span class="badge badge-primary badge-soft mt-1" data-testid="opens">
+                    Registration opens {{ formatOpens(opens) }}
+                  </span>
+                }
+              </span>
+            </label>
+          }
+        </div>
+      </fieldset>
+
+      @if (rowError(); as err) {
+        <p class="text-error mb-2" role="alert">{{ err.message }}</p>
+      }
+      @if (blockedLink(); as blocked) {
+        <p class="mb-2">
+          Your browser blocked the new tab.
+          <a [href]="blocked.link" target="_blank" rel="noopener noreferrer">Open registration</a>.
+        </p>
+      }
+
+      <button
+        type="button"
+        class="btn btn-secondary"
+        [disabled]="!selectedEventId() || busyEventId()"
+        (click)="registerSelected()"
+      >
+        {{ busyEventId() ? 'Opening…' : 'Register' }}
+      </button>
+    } @else {
+      <!-- Everyone else, in order: lodge, section, chapter, then national events -->
+      @if (lodgeEvents().length) {
+        <section class="mb-8" data-testid="lodge-events" aria-labelledby="lodge-events-heading">
+          <h3 id="lodge-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+            Lodge Events
+          </h3>
+          <ng-container *ngTemplateOutlet="eventTable; context: { rows: lodgeEvents() }" />
+        </section>
+      }
+      @if (sectionEvents().length) {
+      <section class="mb-8" data-testid="section-events" aria-labelledby="section-events-heading">
+        <h3 id="section-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          Section Events
+        </h3>
+        <div role="alert" class="alert alert-warning alert-soft mb-3" data-testid="section-warning">
+          <span>
+            Section events are registered for on an outside website. It may take up to two weeks
+            for your registration to be reflected in our system.
+          </span>
+        </div>
+        <ng-container *ngTemplateOutlet="eventTable; context: { rows: sectionEvents() }" />
+      </section>
+      }
+      @if (chapterEvents().length) {
+        <section class="mb-8" data-testid="chapter-events" aria-labelledby="chapter-events-heading">
+          <h3 id="chapter-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+            {{ chapterName() ? chapterName() + ' Chapter Events' : 'Chapter Events' }}
+          </h3>
+          <ng-container *ngTemplateOutlet="eventTable; context: { rows: chapterEvents() }" />
+        </section>
+      }
+      @if (nationalEvents().length) {
+      <section class="mb-8" data-testid="national-events" aria-labelledby="national-events-heading">
+        <h3 id="national-events-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          National Events
+        </h3>
+        <ng-container *ngTemplateOutlet="eventTable; context: { rows: nationalEvents() }" />
+      </section>
+      }
+      @if (nationalRegistrations().length) {
+      <section class="mb-8" data-testid="national-registrations" aria-labelledby="national-registrations-heading">
+        <h3 id="national-registrations-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          Your National Event Registrations
+        </h3>
+        <div class="space-y-4">
+          @for (event of nationalRegistrations(); track event.id) {
+          <article class="border-base-300 rounded-box border p-4" [attr.data-testid]="'national-registration-' + event.id">
+            <div class="mb-2 flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <h4 class="font-bold">{{ event.name }}</h4>
+                <p>{{ formatDates(event) }}</p>
+                @if (event.location) {
+                <p class="text-base-content/60">{{ event.location }}</p>
+                }
+                @if (event.moreInfoUrl) {
+                <a class="btn btn-secondary btn-sm mt-2 whitespace-nowrap" [href]="event.moreInfoUrl" target="_blank"
+                  rel="noopener noreferrer"
+                  data-testid="event-details">Learn more</a>
+                }
+              </div>
+              @if (event.balanceDue === null || event.balanceDue === undefined) {
+              <span class="badge badge-warning badge-soft" data-testid="payment-status">
+                Registered
+              </span>
+              } @else if (event.balanceDue > 0) {
+              <span class="badge badge-warning badge-soft" data-testid="payment-status">
+                Balance due: {{ event.balanceDue | currency: 'USD' }}
+              </span>
+              } @else {
+              <span class="badge badge-success badge-soft" data-testid="payment-status">
+                Paid in full
+              </span>
+              }
+            </div>
+      
+            @if (event.totalFee !== null && event.totalFee !== undefined) {
+            <p class="mb-2">Total fee: {{ event.totalFee | currency: 'USD' }}</p>
+            }
+      
+            @if (event.payments?.length) {
+            <div class="overflow-x-auto">
+              <table class="table table-sm" data-testid="payment-history">
+                <caption class="sr-only">
+                  Payment history for {{ event.name }}
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Date</th>
+                    <th scope="col">Method</th>
+                    <th scope="col" class="text-right">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (payment of event.payments; track $index) {
+                  <tr>
+                    <td class="whitespace-nowrap">
+                      {{ payment.date ? formatOpens(payment.date) : '—' }}
+                    </td>
+                    <td>{{ payment.method || '—' }}</td>
+                    <td class="text-right">{{ payment.amount | currency: 'USD' }}</td>
+                  </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+            } @else {
+            <p class="text-base-content/60 mb-2">No payments recorded yet.</p>
+            }
+      
+            @if (event.balanceDue !== 0) {
+            <a class="btn btn-secondary btn-sm mt-3" [href]="portalUrl" target="_blank" rel="noopener noreferrer"
+              data-testid="make-payment">
+              Make a payment
+            </a>
+            }
+          </article>
+          }
+        </div>
+      </section>
+      }
+      <ng-template #eventTable let-rows="rows">
+        <div class="border-base-300 overflow-x-auto rounded-box border">
+          <table class="table max-md:block">
+            <thead class="max-md:sr-only">
+              <tr>
+                <th scope="col">Event</th>
+                <th scope="col">Location</th>
+                <th scope="col">Date</th>
+                @if (hasDetails(rows)) {
+                <th scope="col">Event details</th>
+                }
+                <th scope="col">Registration</th>
+              </tr>
+            </thead>
+            <tbody class="max-md:block">
+              @for (event of rows; track event.id) {
+                <tr class="max-md:border-base-300 max-md:flex max-md:flex-col max-md:border-b max-md:p-4 max-md:last:border-b-0">
+                  <td class="font-bold max-md:order-1 max-md:p-0"><span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Event</span>{{ event.name }}</td>
+                  <td class="max-md:order-4 max-md:mt-2 max-md:p-0"><span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Location</span>{{ event.location || '—' }}</td>
+                  <td class="whitespace-nowrap max-md:order-3 max-md:mt-2 max-md:p-0"><span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Date</span>{{ formatDates(event) }}</td>
+                  @if (hasDetails(rows)) {
+                  <td class="max-md:order-5 max-md:p-0 max-md:empty:hidden">
+                    @if (event.moreInfoUrl) {
+                    <span class="text-base-content/60 mt-2 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Event details</span>
+                    <a class="btn btn-secondary btn-sm whitespace-nowrap max-md:btn-block" [href]="event.moreInfoUrl"
+                      target="_blank"
+                      rel="noopener noreferrer" data-testid="event-details">Learn more</a>
+                    }
+                  </td>
+                  }
+                  <td class="text-right max-md:order-2 max-md:mt-2 max-md:p-0 max-md:text-left">
+                    <span class="text-base-content/60 hidden text-xs font-semibold uppercase max-md:block" aria-hidden="true" data-mobile-label>Registration</span>
+                    @if (event.alreadyRegistered) {
+                      <span class="badge badge-warning badge-soft whitespace-nowrap" role="status">
+                        Already registered
+                      </span>
+                    } @else if (event.sectionEvent && event.registrationUrl) {
+                    <a class="btn btn-secondary btn-sm whitespace-nowrap max-md:btn-block" [href]="event.registrationUrl" target="_blank"
+                      rel="noopener noreferrer" data-testid="section-register">Register</a>
+                    } @else if (event.registrationOpens; as opens) {
+                      <span
+                        class="badge badge-primary badge-soft whitespace-nowrap"
+                        data-testid="opens"
+                      >
+                        Opens {{ formatOpens(opens) }}
+                      </span>
+                    } @else {
+                      <button
+                        type="button"
+                        class="btn btn-secondary btn-sm whitespace-nowrap max-md:btn-block"
+                        [disabled]="busyEventId() !== null"
+                        (click)="register(event.id)"
+                      >
+                        {{ busyEventId() === event.id ? 'Opening…' : 'Register' }}
+                      </button>
+                    }
+                    @if (rowError()?.eventId === event.id) {
+                      <p class="text-error mt-1 text-left" role="alert">
+                        {{ rowError()?.message }}
+                      </p>
+                    }
+                    @if (blockedLink()?.eventId === event.id) {
+                      <p class="mt-1 text-left">
+                        Pop-up blocked.
+                        <a [href]="blockedLink()?.link" target="_blank" rel="noopener noreferrer"
+                          >Open registration</a
+                        >.
+                      </p>
+                    }
+                  </td>
+                </tr>
+              }
+            </tbody>
+          </table>
+        </div>
+      </ng-template>
+    }
+  </div>
+
+  <div class="w-full space-y-4 lg:sticky lg:top-4 lg:w-80 lg:shrink-0">
+    <aside
+      class="border-base-300 bg-base-200 rounded-box w-full border p-4"
+      aria-labelledby="portal-heading"
+      data-testid="portal-sidebar"
+    >
+      <h3 id="portal-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+        OA Member portal
+      </h3>
+      @switch (action()) {
+        @case ('ACCOUNT_ACTIVE') {
+          <p class="mb-3">You have an active portal account.</p>
+          <a
+            class="btn btn-secondary btn-sm"
+            [href]="portalUrl"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            Open the member portal
+          </a>
+        }
+        @case ('CREATE_ACCOUNT') {
+          <p class="mb-3">You don't have a portal account yet. We can email you an invitation.</p>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
+            Create your portal account
+          </button>
+        }
+        @case ('RESEND_INVITE') {
+          <p class="mb-3">An invitation was sent but the account isn't set up yet.</p>
+          <button type="button" class="btn btn-secondary btn-sm" (click)="openInvite()">
+            Resend invitation
+          </button>
+        }
+        @case ('UNDER_AGE') {
+          <p>Portal accounts are available to members age 13 and older.</p>
+        }
+        @default {
+          <p>
+            We can't tell the status of your portal account. Please email
+            <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a> for help.
+          </p>
+        }
+      }
+    </aside>
+
+    @if (duesCurrent()) {
+      <section
+        class="border-base-300 bg-base-200 rounded-box w-full border p-4"
+        aria-labelledby="card-heading"
+        data-testid="membership-card"
+      >
+        <h3 id="card-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
+          Membership card
+        </h3>
+        <p class="mb-3">
+          Your dues are current. Add your membership card to your phone's wallet, or get the
+          printable version below.
+        </p>
+
+        <!--
+                  Official Apple and Google badges, unmodified and shown at the same
+                  height with clear space around them (no dimming, effects or overlays).
+                -->
+        <div class="mb-4 flex flex-wrap items-center gap-3" data-testid="wallet-buttons">
+          <button
+            type="button"
+            class="focus-visible:outline-primary rounded-sm p-[4px] focus-visible:outline-2"
+            aria-label="Add to Apple Wallet"
+            [attr.aria-busy]="walletBusy() === 'APPLE'"
+            (click)="addToWallet('APPLE')"
+          >
+            <img
+              src="wallet/add-to-apple-wallet.svg"
+              alt="Add to Apple Wallet"
+              height="44"
+              class="block h-[44px] w-auto"
+            />
+          </button>
+          <button
+            type="button"
+            class="focus-visible:outline-primary rounded-full p-[4px] focus-visible:outline-2"
+            aria-label="Add to Google Wallet"
+            [attr.aria-busy]="walletBusy() === 'GOOGLE'"
+            (click)="addToWallet('GOOGLE')"
+          >
+            <img
+              src="wallet/add-to-google-wallet.svg"
+              alt="Add to Google Wallet"
+              height="44"
+              class="block h-[44px] w-auto"
+            />
+          </button>
+        </div>
+        @if (walletBusy()) {
+          <p class="mb-3" role="status">Preparing your card…</p>
+        }
+        @if (walletError(); as err) {
+          <p class="text-error mb-3" role="alert">{{ err }}</p>
+        }
+
+        <a
+          class="btn btn-secondary btn-sm"
+          [href]="cardUrl"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          Get your printable membership card
+        </a>
+      </section>
+    }
+  </div>
+</div>
+
+@if (inviteOpen()) {
+  <div #inviteDialog class="modal modal-open" role="dialog" aria-modal="true" aria-labelledby="invite-title" tabindex="-1"
+    (keydown)="onInviteKeydown($event)">
+    @if (inviteDone()) {
+      <div class="modal-box">
+        <h3 id="invite-title" class="text-[rgba(0,0,0,.75)] text-lg font-bold">Check your email</h3>
+        <p class="py-4">
+          We just sent an email to <strong>{{ sentTo() }}</strong>. Please follow the directions in
+          that email to finish setting up your account.
+        </p>
+        <div class="modal-action">
+          <button type="button" class="btn btn-secondary" (click)="closeInvite()">Close</button>
+        </div>
+      </div>
+    } @else {
+      <form class="modal-box" (submit)="$event.preventDefault(); submitInvite()" novalidate>
+        <h3 id="invite-title" class="text-[rgba(0,0,0,.75)] text-lg font-bold">
+          {{
+            action() === 'RESEND_INVITE'
+              ? 'Resend your portal invitation'
+              : 'Create your portal account'
+          }}
+        </h3>
+        <p class="py-4">
+          We'll email you instructions to finish setting up your OA Member portal account. Confirm
+          the email address below, or change it.
+        </p>
+        <label for="inviteEmail" class="mb-1 block font-bold">Email address</label>
+        <input
+          id="inviteEmail"
+          type="email"
+          autocomplete="email"
+          class="input w-full"
+          [class.input-error]="emailControl.invalid && emailControl.touched"
+          [formControl]="emailControl"
+        />
+        @if (emailControl.invalid && emailControl.touched) {
+          <p class="text-error mt-1">Please enter a valid email address.</p>
+        }
+        @if (inviteError(); as err) {
+          <p class="text-error mt-2" role="alert">{{ err }}</p>
+        }
+        <div class="modal-action">
+          <button type="button" class="btn btn-outline btn-secondary" (click)="closeInvite()">
+            Cancel
+          </button>
+          <button type="submit" class="btn btn-secondary" [disabled]="inviteBusy()">
+            {{ inviteBusy() ? 'Sending…' : 'Send email' }}
+          </button>
+        </div>
+      </form>
+    }
+  </div>
+}

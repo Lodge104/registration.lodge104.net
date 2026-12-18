@@ -1,0 +1,59 @@
+<div class="flex min-h-screen flex-col">
+  <!-- Fixed navy navbar (LodgeMaster style) -->
+  <header class="bg-[#232e3a] text-white fixed inset-x-0 top-0 z-50 h-[50px] shadow-sm">
+    <nav class="mx-auto flex h-full max-w-[1140px] items-center px-3" aria-label="Main">
+      <a routerLink="/" class="flex items-center no-underline">
+        <img
+          src="logo.png"
+          alt="Occoneechee Lodge #104 Online Registration"
+          width="205"
+          height="34"
+          class="h-[34px] w-auto"
+        />
+      </a>
+      @if (session.lookupToken()) {
+        <a
+          routerLink="/"
+          (click)="session.clear()"
+          class="ml-auto flex items-center justify-end gap-2 pl-3 text-right text-lg leading-tight text-white no-underline hover:text-white/80 max-sm:text-sm"
+        >
+          <svg
+            xmlns="http://www.w3.org/2000/svg"
+            viewBox="0 0 24 24"
+            fill="currentColor"
+            class="size-5"
+            aria-hidden="true"
+          >
+            <path
+              d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9Zm0 2c-3.6 0-8 1.8-8 5v2h16v-2c0-3.2-4.4-5-8-5Z"
+            />
+          </svg>
+          <span>Look up a different member</span>
+        </a>
+      }
+    </nav>
+  </header>
+
+  <main class="mx-auto w-full max-w-[1140px] flex-1 px-3 pt-[70px] pb-10">
+    <router-outlet />
+
+    <div class="mt-12 space-y-2 text-center">
+      <p>
+        Questions or concerns? Send an email to
+        <a [href]="'mailto:' + contactEmail">{{ contactEmail }}</a>.
+      </p>
+      <p><a href="https://lodge104.net/registration/refunds/">Refund Policy</a></p>
+    </div>
+  </main>
+
+  <!-- Charcoal footer bar (LodgeMaster style) -->
+  <footer class="bg-[#36454F] text-white">
+    <div
+      class="mx-auto flex min-h-[50px] max-w-[1140px] flex-wrap items-center justify-center gap-x-2 px-3 py-3 text-center"
+    >
+      <span>&copy; {{ year }} Occoneechee Lodge #104, Order of the Arrow</span>
+      <span aria-hidden="true">&middot;</span>
+      <span class="opacity-70">{{ version }}</span>
+    </div>
+  </footer>
+</div>
