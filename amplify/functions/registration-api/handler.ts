@@ -920,9 +920,12 @@ async function callLodgeMaster<T>(
     throw new Error('LodgeMaster could not complete the request. Please try again later.');
   }
   try {
-    return (text ? JSON.parse(text) : {}) as T;
+    // An empty or non-JSON body is not a confirmation of anything; fail rather
+    // than hand callers an empty object that looks like success.
+    return JSON.parse(text) as T;
   } catch {
-    return {} as T;
+    console.error('LodgeMaster returned an unparseable response', { path });
+    throw new Error('LodgeMaster returned an invalid response. Please try again later.');
   }
 }
 
