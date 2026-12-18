@@ -117,6 +117,8 @@ export async function loadPassState(serialNumber: string): Promise<PassState | n
   const page = await ddb.send(
     new QueryCommand({
       TableName: walletTable(),
+      // Strongly consistent: a device answering a push must see the state just written.
+      ConsistentRead: true,
       KeyConditionExpression: 'pk = :pk AND sk = :sk',
       ExpressionAttributeValues: { ':pk': `PASS#${serialNumber}`, ':sk': 'STATE' },
     }),
