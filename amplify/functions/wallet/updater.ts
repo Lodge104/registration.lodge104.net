@@ -7,6 +7,7 @@ import { updateGoogleObject } from './google';
 import { loadCard } from './members';
 import { sendApplePushes } from './push';
 import {
+  clearApplePushPending,
   deleteRegistration,
   loadPassState,
   pushTargets,
@@ -28,7 +29,7 @@ const WALLET_TABLE = process.env['WALLET_TABLE_NAME'] ?? '';
 const ddb = new DynamoDBClient({});
 
 const deps: RefreshDeps = {
-  state: { load: loadPassState, save: savePassState, saveGoogleHash },
+  state: { load: loadPassState, save: savePassState, saveGoogleHash, clearApplePushPending },
   loadCard,
   pushApple: async (serial) => {
     const creds = await loadAppleCredentials();
@@ -44,6 +45,11 @@ const deps: RefreshDeps = {
         .filter((t) => results.get(t.pushToken) === 'gone')
         .map((t) => deleteRegistration(t.deviceId, t.serialNumber)),
     );
+    // Any failed push leaves the pending flag set so the next refresh retries.
+    const failed = targets.filter(
+      (t) => results.get(t.pushToken) !== 'sent' && results.get(t.pushToken) !== 'gone',
+    );
+    if (failed.length > 0) throw new Error(`${failed.length} Apple push(es) failed`);
   },
   updateGoogle: async (card, now) => {
     await updateGoogleObject(card, await loadGoogleCredentials(), now, { logoUri: LOGO_URI });

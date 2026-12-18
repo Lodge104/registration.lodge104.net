@@ -5,6 +5,7 @@ import { loadAppleCredentials, loadGoogleCredentials } from './credentials';
 import { googleSaveUrl } from './google';
 import { loadCard } from './members';
 import {
+  clearApplePushPending,
   deleteRegistration,
   loadPassState,
   saveGoogleHash,
@@ -35,6 +36,7 @@ const state = {
   load: loadPassState,
   save: savePassState,
   saveGoogleHash,
+  clearApplePushPending,
 };
 
 const deps: WalletDeps = {

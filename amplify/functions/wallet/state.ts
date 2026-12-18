@@ -14,13 +14,22 @@ export interface PassState {
   updatedAt: number;
   /** Hash of the card last written to Google Wallet (absent until it has been). */
   googleHash?: string;
+  /** An Apple push for `hash` was requested but not yet delivered; retried until it is. */
+  applePushPending?: boolean;
 }
 
 export interface PassStateStore {
   load(serialNumber: string): Promise<PassState | null>;
   /** Records a new card version; resets `googleHash` so Google is brought up to date. */
-  save(serialNumber: string, hash: string, updatedAt: number): Promise<void>;
+  save(
+    serialNumber: string,
+    hash: string,
+    updatedAt: number,
+    opts?: { applePushPending?: boolean },
+  ): Promise<void>;
   saveGoogleHash(serialNumber: string, hash: string): Promise<void>;
+  /** Marks the Apple push for `hash` as delivered (no-op if the card has changed since). */
+  clearApplePushPending(serialNumber: string, hash: string): Promise<void>;
 }
 
 export type SyncOutcome =

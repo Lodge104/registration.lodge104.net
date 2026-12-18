@@ -41,7 +41,7 @@ export async function refreshMember(
   if (!card) return 'no-record';
 
   const hash = cardHash(card);
-  const appleStale = hash !== previous.hash;
+  const appleStale = hash !== previous.hash || previous.applePushPending === true;
   const googleStale = previous.googleHash !== hash;
   if (!appleStale && !googleStale) return 'unchanged';
 
@@ -49,8 +49,19 @@ export async function refreshMember(
     deps.log(`wallet-${what}-failed`, reason instanceof Error ? reason.message : String(reason));
 
   if (appleStale) {
-    await deps.state.save(serial, hash, Math.floor(now.getTime() / 1000));
-    await deps.pushApple(serial).catch((err: unknown) => failed('apple-push', err));
+    // Record the new version first (devices ask "what changed since?" after the
+    // push), flagged as pending so a failed push is retried on the next refresh.
+    if (hash !== previous.hash) {
+      await deps.state.save(serial, hash, Math.floor(now.getTime() / 1000), {
+        applePushPending: true,
+      });
+    }
+    try {
+      await deps.pushApple(serial);
+      await deps.state.clearApplePushPending(serial, hash);
+    } catch (err) {
+      failed('apple-push', err);
+    }
   }
   if (googleStale) {
     try {

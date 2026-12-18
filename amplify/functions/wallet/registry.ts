@@ -127,6 +127,7 @@ export async function loadPassState(serialNumber: string): Promise<PassState | n
     hash: String(item['hash']),
     updatedAt: Number(item['updatedAt']),
     ...(item['googleHash'] ? { googleHash: String(item['googleHash']) } : {}),
+    ...(item['applePushPending'] ? { applePushPending: true } : {}),
   };
 }
 
@@ -134,14 +135,39 @@ export async function savePassState(
   serialNumber: string,
   hash: string,
   updatedAt: number,
+  opts: { applePushPending?: boolean } = {},
 ): Promise<void> {
   // Overwrites the item, which also clears googleHash (Google is now behind).
   await ddb.send(
     new PutCommand({
       TableName: walletTable(),
-      Item: { pk: `PASS#${serialNumber}`, sk: 'STATE', hash, updatedAt },
+      Item: {
+        pk: `PASS#${serialNumber}`,
+        sk: 'STATE',
+        hash,
+        updatedAt,
+        ...(opts.applePushPending ? { applePushPending: true } : {}),
+      },
     }),
   );
+}
+
+export async function clearApplePushPending(serialNumber: string, hash: string): Promise<void> {
+  await ddb
+    .send(
+      new UpdateCommand({
+        TableName: walletTable(),
+        Key: { pk: `PASS#${serialNumber}`, sk: 'STATE' },
+        UpdateExpression: 'REMOVE applePushPending',
+        ConditionExpression: 'attribute_exists(pk) AND #hash = :h',
+        ExpressionAttributeNames: { '#hash': 'hash' },
+        ExpressionAttributeValues: { ':h': hash },
+      }),
+    )
+    .catch((err: unknown) => {
+      // The card changed again meanwhile; that change set its own pending flag.
+      if ((err as { name?: string }).name !== 'ConditionalCheckFailedException') throw err;
+    });
 }
 
 export async function saveGoogleHash(serialNumber: string, hash: string): Promise<void> {

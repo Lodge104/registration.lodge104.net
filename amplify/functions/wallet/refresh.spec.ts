@@ -20,7 +20,19 @@ function memoryStore(initial?: Record<string, PassState>) {
   const data = new Map<string, PassState>(Object.entries(initial ?? {}));
   const store: PassStateStore = {
     load: async (s) => data.get(s) ?? null,
-    save: async (s, hash, updatedAt) => void data.set(s, { hash, updatedAt }),
+    save: async (s, hash, updatedAt, opts) =>
+      void data.set(s, {
+        hash,
+        updatedAt,
+        ...(opts?.applePushPending ? { applePushPending: true } : {}),
+      }),
+    clearApplePushPending: async (s, hash) => {
+      const cur = data.get(s);
+      if (cur && cur.hash === hash) {
+        const { applePushPending: _drop, ...rest } = cur;
+        data.set(s, rest);
+      }
+    },
     saveGoogleHash: async (s, hash) => {
       const cur = data.get(s);
       if (cur && cur.hash === hash) data.set(s, { ...cur, googleHash: hash });
@@ -126,7 +138,24 @@ describe('refreshMember', () => {
     expect(await refreshMember(1234567, deps, t1)).toBe('updated');
     expect(calls.logs).toContain('wallet-apple-push-failed');
     expect(data.get('1234567')?.hash).toBe(cardHash(card({ expires: '2027-12-31' })));
+    expect(data.get('1234567')?.applePushPending).toBe(true);
     expect(calls.google).toBe(1);
+  });
+
+  it('retries a failed Apple push on the next refresh, then stops', async () => {
+    const { deps, calls, data } = setup({ current: card({ expires: '2027-12-31' }) });
+    const ok = deps.pushApple;
+    deps.pushApple = async () => {
+      throw new Error('apns down');
+    };
+    await refreshMember(1234567, deps, t1);
+    deps.pushApple = async (s) => {
+      await ok(s);
+    };
+    expect(await refreshMember(1234567, deps, t1)).toBe('updated');
+    expect(calls.apple).toBe(1);
+    expect(data.get('1234567')?.applePushPending).toBeUndefined();
+    expect(await refreshMember(1234567, deps, t1)).toBe('unchanged');
   });
 
   it('reports a member whose record is gone', async () => {
