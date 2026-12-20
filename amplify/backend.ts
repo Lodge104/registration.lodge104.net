@@ -3,10 +3,12 @@ import { RemovalPolicy, Stack } from 'aws-cdk-lib';
 import { AttributeType, BillingMode, Table } from 'aws-cdk-lib/aws-dynamodb';
 import {
   CfnEventSourceMapping,
+  Function,
   FunctionUrlAuthType,
+  LayerVersion,
   StartingPosition,
 } from 'aws-cdk-lib/aws-lambda';
-import { PolicyStatement } from 'aws-cdk-lib/aws-iam';
+import { ManagedPolicy, PolicyStatement } from 'aws-cdk-lib/aws-iam';
 import { Secret } from 'aws-cdk-lib/aws-secretsmanager';
 import { CfnWebACL, CfnWebACLAssociation } from 'aws-cdk-lib/aws-wafv2';
 import { data } from './data/resource';
@@ -190,6 +192,43 @@ const walletLinkKey = new Secret(walletStack, 'WalletLinkKey', {
   description: 'HMAC key that signs short-lived wallet download links',
   generateSecretString: { passwordLength: 64, excludePunctuation: true },
 });
+
+// ---------------------------------------------------------------------------
+// CloudWatch Omni tracing (plain ADOT, not Application Signals)
+//
+// The ADOT Lambda layer exports spans to the execution environment's X-Ray
+// receiver, which lands them in the aws/spans log group; the account's dataset
+// integration forwards those into the CloudWatch Omni Space.
+//
+// OTEL_AWS_APPLICATION_SIGNALS_ENABLED=false is required: the layer's wrapper
+// defaults it to true when unset, which would silently enable Application
+// Signals (a different, mutually exclusive product path). This is the one
+// OTEL_AWS_* variable the Omni path sets.
+// ---------------------------------------------------------------------------
+const adotNodeLayer = LayerVersion.fromLayerVersionArn(
+  lambdaStack,
+  'AdotNodeLayer',
+  `arn:aws:lambda:${region}:615299751070:layer:AWSOpenTelemetryDistroJs:18`,
+);
+
+const instrumentWithAdot = (fn: Function) => {
+  fn.addLayers(adotNodeLayer);
+  (fn.node.defaultChild as any).addPropertyOverride('TracingConfig', {
+    Mode: 'Active',
+  });
+  fn.addEnvironment('AWS_LAMBDA_EXEC_WRAPPER', '/opt/otel-instrument');
+  fn.addEnvironment('OTEL_SERVICE_NAME', fn.functionName);
+  fn.addEnvironment('OTEL_AWS_APPLICATION_SIGNALS_ENABLED', 'false');
+  // The L2's inline X-Ray grant is bypassed by the escape hatch above, so attach
+  // the equivalent managed policy (matches the Lambda guide's non-CDK path).
+  fn.role?.addManagedPolicy(
+    ManagedPolicy.fromAwsManagedPolicyName('AWSXRayDaemonWriteAccess'),
+  );
+};
+
+instrumentWithAdot(lambda as unknown as Function);
+instrumentWithAdot(walletFn as unknown as Function);
+instrumentWithAdot(updaterFn as unknown as Function);
 
 for (const fn of [walletFn, updaterFn]) {
   fn.addToRolePolicy(
