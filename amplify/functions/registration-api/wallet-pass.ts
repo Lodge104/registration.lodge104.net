@@ -14,6 +14,13 @@ export function qrValue(card: MembershipCard): string {
   return String(card.bsaPersonId);
 }
 
+/** The lodge's meeting place, shown as a relevant location on both wallet passes. */
+export const LODGE_LOCATION = {
+  latitude: 35.34884,
+  longitude: -79.56676,
+  address: '4637 Old Carthage Rd. Carthage, NC 28327',
+} as const;
+
 export interface CardColors {
   /** Pass background, as `#rrggbb`. */
   background: string;
@@ -81,6 +88,14 @@ export function buildApplePass(card: MembershipCard, config: ApplePassConfig) {
     foregroundColor: rgb(colors.text),
     labelColor: rgb(colors.text),
     backgroundColor: rgb(colors.background),
+    // Wallet surfaces the pass when a member is near the lodge's meeting place.
+    locations: [
+      {
+        latitude: LODGE_LOCATION.latitude,
+        longitude: LODGE_LOCATION.longitude,
+        relevantText: `${card.lodge} — ${LODGE_LOCATION.address}`,
+      },
+    ],
     webServiceURL: config.webServiceURL,
     authenticationToken: config.authenticationToken,
     // An expired card is voided rather than removed, so it shows as expired.
@@ -145,6 +160,8 @@ export function buildGoogleObject(
     header: { defaultValue: { language: 'en-US', value: card.memberName } },
     subheader: { defaultValue: { language: 'en-US', value: 'Membership Card' } },
     hexBackgroundColor: cardColors(card).background,
+    // Relevant locations let Google Wallet suggest the pass nearby.
+    locations: [{ latitude: LODGE_LOCATION.latitude, longitude: LODGE_LOCATION.longitude }],
     ...(options.logoUri
       ? {
           logo: {

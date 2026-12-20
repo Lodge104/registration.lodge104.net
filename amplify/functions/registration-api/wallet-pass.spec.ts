@@ -66,6 +66,22 @@ describe('card color by level', () => {
   });
 });
 
+describe('lodge location', () => {
+  it('marks the lodge meeting place as relevant in both wallets', () => {
+    const applePass = buildApplePass(card(), apple);
+    expect(applePass.locations).toEqual([
+      {
+        latitude: 35.34884,
+        longitude: -79.56676,
+        relevantText: 'Occoneechee Lodge — 4637 Old Carthage Rd. Carthage, NC 28327',
+      },
+    ]);
+    expect(buildGoogleObject(card(), google).locations).toEqual([
+      { latitude: 35.34884, longitude: -79.56676 },
+    ]);
+  });
+});
+
 describe('QR code', () => {
   it('encodes the Scouting member ID in both wallets', () => {
     expect(qrValue(card())).toBe('1234567');
