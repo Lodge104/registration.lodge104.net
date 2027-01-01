@@ -651,3 +651,13 @@ describe('registeredEventIds', () => {
     }
   });
 });
+
+describe('Webelos events', () => {
+  it('are never listed or open for registration, even when already registered', () => {
+    for (const type of ['Webelos', 'webelos']) {
+      const event = open({ type });
+      expect(eligibleEvents([event], member, now, 'America/New_York', new Set([1]))).toEqual([]);
+      expect(isEventEligible(event, member, now)).toBe(false);
+    }
+  });
+});

@@ -430,6 +430,7 @@ export function isCandidate(member: EventMember): boolean {
  * Whether `event` belongs in `member`'s list at `now`: every rule below, except
  * that registration may not have opened yet (such events are listed with their
  * opening date but can't be registered for; see isEventEligible).
+ *   - never an event of type "Webelos",
  *   - a modern LodgeMaster event with online registration enabled,
  *   - not past (it hasn't ended), and not calendar-only. Events hidden from the
  *     calendar (isHiddenFromCalendar) are still offered, since the lodge hides
@@ -452,6 +453,7 @@ export function isEventListable(
   if (typeof event.id !== 'number' || !event.name?.trim()) return false;
   if (event.isModernEvent !== true || event.isOnlineRegEnabled !== true) return false;
   if (event.isCalendarOnly === true) return false;
+  if (same(event.type, 'Webelos')) return false;
 
   const start = parseEventTime(event.startDateTime, timeZone);
   const end = parseEventTime(event.endDateTime, timeZone) ?? start;
