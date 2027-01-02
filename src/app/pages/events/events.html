@@ -317,6 +317,12 @@
       <h3 id="portal-heading" class="text-[rgba(0,0,0,.75)] mb-2 text-lg font-bold">
         OA Member portal
       </h3>
+      @if (action() !== 'UNDER_AGE') {
+        <p class="mb-3 font-semibold" data-testid="cart-tip">
+          Registering for more than one event? It's easier in the member portal, where you can use the
+          cart to register for multiple events.
+        </p>
+      }
       @switch (action()) {
         @case ('ACCOUNT_ACTIVE') {
           <p class="mb-3">You have an active portal account.</p>
