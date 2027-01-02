@@ -1,0 +1,16 @@
+name: Copilot PR review
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, ready_for_review, edited]
+
+jobs:
+  copilot:
+    permissions:
+      contents: read
+      pull-requests: write
+      id-token: write
+    uses: Lodge104/.github/.github/workflows/copilot-review.yml@v1
+    # Only if an MCP server needs secrets:
+    # secrets:
+    #   mcp_env: ${{ secrets.COPILOT_MCP_ENV }}
