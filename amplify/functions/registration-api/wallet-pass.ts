@@ -160,8 +160,8 @@ export function buildGoogleObject(
     header: { defaultValue: { language: 'en-US', value: card.memberName } },
     subheader: { defaultValue: { language: 'en-US', value: 'Membership Card' } },
     hexBackgroundColor: cardColors(card).background,
-    // Relevant locations let Google Wallet suggest the pass nearby.
-    locations: [{ latitude: LODGE_LOCATION.latitude, longitude: LODGE_LOCATION.longitude }],
+    // Google Wallet notifies the member when they're near a merchant location.
+    merchantLocations: [{ latitude: LODGE_LOCATION.latitude, longitude: LODGE_LOCATION.longitude }],
     ...(options.logoUri
       ? {
           logo: {

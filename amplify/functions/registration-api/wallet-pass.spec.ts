@@ -76,7 +76,7 @@ describe('lodge location', () => {
         relevantText: 'Occoneechee Lodge — 4637 Old Carthage Rd. Carthage, NC 28327',
       },
     ]);
-    expect(buildGoogleObject(card(), google).locations).toEqual([
+    expect(buildGoogleObject(card(), google).merchantLocations).toEqual([
       { latitude: 35.34884, longitude: -79.56676 },
     ]);
   });
