@@ -1,0 +1,12 @@
+name: Copilot PR description
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, converted_to_draft, edited]
+
+jobs:
+  copilot:
+    permissions:
+      contents: read
+      pull-requests: write
+    uses: Lodge104/.github/.github/workflows/copilot-describe.yml@v1
