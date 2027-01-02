@@ -53,6 +53,21 @@ To develop against the deployed `main` backend instead of a sandbox:
 
 Tear down your sandbox with `npm run sandbox:delete`.
 
+## Deployment status on GitHub
+
+Amplify Hosting builds and deploys `main` (production) and `release/v2.0.0` (beta).
+[`amplify-deployments.yml`](.github/workflows/amplify-deployments.yml) follows each build so GitHub shows
+the result on the commit and under Deployments. It needs the read-only role in `terraform/github-deployments`,
+applied once:
+
+```bash
+cd terraform/github-deployments
+terraform init
+terraform apply
+```
+
+In the repository settings, limit the `production` environment to `main` and `beta` to `release/v2.0.0`.
+
 ## Security and abuse controls
 
 The site has no login, so the AppSync API is public (API key). These controls limit abuse:

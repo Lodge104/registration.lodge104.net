@@ -472,6 +472,15 @@ describe('Events', () => {
       expect(layout.className).toContain('flex-col');
     });
 
+    it.each([
+      ['ACCOUNT_ACTIVE', true],
+      ['CREATE_ACCOUNT', true],
+      ['UNDER_AGE', false],
+    ] as const)('%s: shows the multi-event cart tip: %s', async (action, shown) => {
+      const { el } = await setup(list([event()]), 'signed-token', action);
+      expect(sidebar(el).querySelector('[data-testid=cart-tip]') !== null).toBe(shown);
+    });
+
     it('explains that accounts are unavailable under 13, with no invite', async () => {
       const { el } = await setup(list([event()]), 'signed-token', 'UNDER_AGE');
       expect(sidebar(el).textContent).toContain('13 and older');

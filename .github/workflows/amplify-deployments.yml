@@ -1,0 +1,51 @@
+name: Amplify deployment status
+
+# Amplify Hosting builds and deploys on its own. This only follows that build so
+# GitHub shows it on the commit and under Deployments.
+on:
+  push:
+    branches: [main, release/v2.0.0]
+
+permissions:
+  id-token: write
+
+jobs:
+  amplify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    environment:
+      name: ${{ github.ref_name == 'main' && 'production' || 'beta' }}
+      url: ${{ github.ref_name == 'main' && 'https://registration.lodge104.net' || 'https://beta.registration.lodge104.net' }}
+    steps:
+      - uses: aws-actions/configure-aws-credentials@789683517d297d8e6dae7a179e3ab5483a61a739 # v6.3.3
+        with:
+          role-to-assume: arn:aws:iam::423971488961:role/registration-github-amplify-status
+          aws-region: us-east-1
+
+      - name: Wait for the Amplify build
+        env:
+          APP_ID: d1c2x4zpjcxv7w
+        run: |
+          last=''
+          for attempt in $(seq 1 160); do
+            status=$(aws amplify list-jobs --app-id "$APP_ID" --branch-name "$GITHUB_REF_NAME" \
+              --max-results 20 --no-paginate \
+              --query "jobSummaries[?commitId=='$GITHUB_SHA'] | [0].status" --output text)
+            if [ "$status" != "$last" ]; then
+              echo "Amplify job: $status"
+              last=$status
+            fi
+            case "$status" in
+              SUCCEED) exit 0 ;;
+              FAILED | CANCELLED) exit 1 ;;
+              None)
+                if [ "$attempt" -ge 40 ]; then
+                  echo "::error::Amplify did not start a build for this commit within 10 minutes."
+                  exit 1
+                fi
+                ;;
+            esac
+            sleep 15
+          done
+          echo "::error::Timed out waiting for the Amplify build."
+          exit 1

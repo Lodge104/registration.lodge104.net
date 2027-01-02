@@ -87,7 +87,17 @@ export function cardChanged(before: MembershipCard | null, after: MembershipCard
   return JSON.stringify(before) !== JSON.stringify(after);
 }
 
+/**
+ * Bumped whenever the pass content changes in a way that needs to reach passes
+ * already saved in members' wallets (revision 2 added the lodge location; 3 moved it to the
+ * field Google Wallet reads).
+ * It feeds the card hash, so the next refresh re-pushes every saved pass.
+ */
+export const PASS_REVISION = 3;
+
 /** Stable fingerprint of what the card displays, to detect when a pass needs updating. */
 export function cardHash(card: MembershipCard): string {
-  return createHash('sha256').update(JSON.stringify(card)).digest('hex');
+  return createHash('sha256')
+    .update(JSON.stringify({ revision: PASS_REVISION, card }))
+    .digest('hex');
 }
