@@ -217,7 +217,8 @@ const instrumentWithAdot = (fn: Function) => {
     Mode: 'Active',
   });
   fn.addEnvironment('AWS_LAMBDA_EXEC_WRAPPER', '/opt/otel-instrument');
-  fn.addEnvironment('OTEL_SERVICE_NAME', fn.functionName);
+  // Don't set OTEL_SERVICE_NAME to fn.functionName: a function referencing itself is a
+  // circular dependency that fails the deploy. The layer defaults it to the function name.
   fn.addEnvironment('OTEL_AWS_APPLICATION_SIGNALS_ENABLED', 'false');
   // The L2's inline X-Ray grant is bypassed by the escape hatch above, so attach
   // the equivalent managed policy (matches the Lambda guide's non-CDK path).
